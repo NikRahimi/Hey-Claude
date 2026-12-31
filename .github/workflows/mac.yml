@@ -3,12 +3,48 @@ on:
   push:
     branches-ignore: [screenshots, release]
 permissions:
-  contents: write # to save screenshots and move the release branch
+  contents: read
 concurrency:
   group: mac-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  build:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.13", "3.15"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "${{ matrix.python }}"
+      - name: Install with the real setup script
+        run: ./setup.command 2>&1 | tee "$RUNNER_TEMP/log.txt"
+        shell: bash
+        env:
+          HEY_CLAUDE_PYTHON: python
+      - name: Unit tests and Mac checks, side by side
+        run: |
+          home="$HOME/Library/Application Support/Hey Claude"
+          "$home/venv/bin/python" -m pip install -q pytest
+          "$home/venv/bin/python" -m pytest -q > "$RUNNER_TEMP/unit.txt" 2>&1 & unit=$!
+          (cd "$home" && PYTHONPATH="$home" zsh "$GITHUB_WORKSPACE/tests/mac_check.sh") > "$RUNNER_TEMP/mac.txt" 2>&1 & mac=$!
+          failed=0
+          wait $unit || { failed=1; echo "UNIT TESTS FAILED" >> "$RUNNER_TEMP/unit.txt"; }
+          wait $mac || { failed=1; echo "MAC CHECKS FAILED" >> "$RUNNER_TEMP/mac.txt"; }
+          cat "$RUNNER_TEMP/unit.txt" "$RUNNER_TEMP/mac.txt" | tee -a "$RUNNER_TEMP/log.txt"
+          exit $failed
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-${{ matrix.python }}
+          path: ${{ runner.temp }}/log.txt
+  screenshots:
     runs-on: macos-26
     timeout-minutes: 20
     steps:
@@ -21,8 +57,9 @@ jobs:
       - name: Install with the real setup script
         run: ./setup.command 2>&1 | tee "$RUNNER_TEMP/log.txt"
         shell: bash
+        env:
+          HEY_CLAUDE_PYTHON: python
       - name: Screenshots
-        if: always()
         run: |
           set +e
           shots="$RUNNER_TEMP/shots"; mkdir -p "$shots"
@@ -63,27 +100,36 @@ jobs:
           cat "$HOME"/Library/Logs/DiagnosticReports/HeyClaude* 2>/dev/null | head -c 6000 >> "$RUNNER_TEMP/log.txt"
           exit 0
         shell: bash
-      - name: Unit tests and Mac checks, side by side
-        run: |
-          home="$HOME/Library/Application Support/Hey Claude"
-          "$home/venv/bin/python" -m pip install -q pytest
-          "$home/venv/bin/python" -m pytest -q > "$RUNNER_TEMP/unit.txt" 2>&1 & unit=$!
-          (cd "$home" && PYTHONPATH="$home" zsh "$GITHUB_WORKSPACE/tests/mac_check.sh") > "$RUNNER_TEMP/mac.txt" 2>&1 & mac=$!
-          failed=0
-          wait $unit || { failed=1; echo "UNIT TESTS FAILED" >> "$RUNNER_TEMP/unit.txt"; }
-          wait $mac || { failed=1; echo "MAC CHECKS FAILED" >> "$RUNNER_TEMP/mac.txt"; }
-          cat "$RUNNER_TEMP/unit.txt" "$RUNNER_TEMP/mac.txt" | tee -a "$RUNNER_TEMP/log.txt"
-          exit $failed
-        shell: bash
+      - run: cp "$RUNNER_TEMP/log.txt" "$RUNNER_TEMP/shots/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: ${{ runner.temp }}/shots
+  publish:
+    needs: [test, screenshots]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to save screenshots and move the release branch
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Offer this version as an update
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && needs.test.result == 'success' && needs.screenshots.result == 'success'
         run: git push origin HEAD:refs/heads/release
-      - name: Publish log and screenshots
+      - uses: actions/download-artifact@v4
+        if: always()
+        with:
+          path: ${{ runner.temp }}/results
+      - name: Publish logs and screenshots
         if: always()
         run: |
-          shots="$RUNNER_TEMP/shots"; mkdir -p "$shots"
-          cp "$RUNNER_TEMP/log.txt" "$shots/" || true
-          cd "$shots" && git init -q -b screenshots && git add -A
+          cd "$RUNNER_TEMP/results"; mkdir -p shots
+          for log in shots/log.txt log-*/log.txt; do echo "##### $log"; cat "$log"; done > all.txt || true
+          mv all.txt shots/log.txt; cd shots
+          echo "tests: ${{ needs.test.result }}, screenshots: ${{ needs.screenshots.result }}" >> log.txt
+          git init -q -b screenshots && git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -qm "Screenshots for $GITHUB_SHA"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" screenshots
         shell: bash

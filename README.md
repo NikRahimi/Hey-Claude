@@ -12,8 +12,9 @@ for personal use.
 You need a Mac with macOS 14 or later. The Liquid Glass look needs macOS 26 or later;
 earlier versions get frosted glass.
 
-1. Install Python 3.13 from [python.org](https://www.python.org/downloads/macos/) if you
-   don't have Python 3.11 to 3.13.
+1. Install Python from [python.org](https://www.python.org/downloads/macos/) if you don't
+   have Python 3.11 to 3.15. On 3.15, background noise is filtered a little less well for
+   now, because one package isn't out for it yet.
 2. Open Terminal in this folder and run setup. If it asks to install Apple's command line
    tools, let it, then run it again.
 
@@ -30,11 +31,8 @@ earlier versions get frosted glass.
 The app is in the Applications folder inside your home folder, and lives in the menu bar.
 
 **Updates:** the app checks twice a day and shows an **Update** button when there is a new
-version. This repo is private, so connect it once under General > Updates: the app makes a
-key that can only read this repo, and you add it on GitHub as a
-[deploy key](https://github.com/NikRahimi/Hey-Claude/settings/keys). Only versions that
-passed the Mac tests are offered (the `release` branch). Your settings and key are kept.
-You can also download this again and run setup again.
+version. Only versions that passed the Mac tests are offered (the `release` branch). Your
+settings and key are kept. You can also download this again and run setup again.
 
 **Stop Siri answering too:** turn off Siri, or its voice trigger, in System Settings.
 
@@ -120,5 +118,6 @@ GitHub also builds and tests every push on a Mac (`.github/workflows/mac.yml`).
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
+.venv/bin/pip install --no-deps faster-whisper==1.2.1
 .venv/bin/python -m pytest
 ```

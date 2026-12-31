@@ -26,23 +26,27 @@ mkdir -p "$stage" "$HOME/Applications"
 if ! cmp -s requirements.txt "$home/requirements.txt" ||
    ! "$home/venv/bin/python" -c "import anthropic, faster_whisper, sounddevice" 2>/dev/null; then
   # Python may be outside the short PATH that apps get.
-  export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:/Library/Frameworks/Python.framework/Versions/3.13/bin"
+  frameworks=/Library/Frameworks/Python.framework/Versions
+  export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"
+  for number in 3.13 3.14 3.12 3.11 3.15; do export PATH="$PATH:$frameworks/$number/bin"; done
   python=""
-  for candidate in python3.13 python3.12 python3.11 python3; do
+  # 3.15 comes after the others because the better noise filter isn't out for it yet.
+  for candidate in $HEY_CLAUDE_PYTHON python3.13 python3.14 python3.12 python3.11 python3.15 python3; do
     if command -v $candidate >/dev/null &&
-       $candidate -c 'import sys; sys.exit(not (3, 11) <= sys.version_info[:2] <= (3, 13))' 2>/dev/null; then
+       $candidate -c 'import sys; sys.exit(not (3, 11) <= sys.version_info[:2] <= (3, 15))' 2>/dev/null; then
       python=$candidate
       break
     fi
   done
   if [[ -z "$python" ]]; then
-    echo "Python 3.11 to 3.13 is needed. Install 3.13 from https://www.python.org/downloads/macos/"
+    echo "Python 3.11 to 3.15 is needed. Install it from https://www.python.org/downloads/macos/"
     echo "then run this again."
     exit 1
   fi
   echo "Installing the assistant (a minute or two)..."
   $python -m venv "$stage/venv"
   "$stage/venv/bin/python" -m pip install --quiet --disable-pip-version-check -r requirements.txt
+  "$stage/venv/bin/python" -m pip install --quiet --disable-pip-version-check --no-deps "faster-whisper==1.2.1"
 fi
 
 # The app, unless it is the same as before. Keeping it also keeps its permissions.

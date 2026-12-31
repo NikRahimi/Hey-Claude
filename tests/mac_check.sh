@@ -51,9 +51,8 @@ zsh "$update" install
 [[ "$(zsh "$update" check)" == current ]] && echo "ok installed"
 sleep 2; pgrep -x HeyClaude >/dev/null && echo "ok reopened"
 unset HEY_CLAUDE_REPO
-echo "private repo without a key: $(zsh "$update" check)"
+echo "from GitHub, no key: $(zsh "$update" check | head -1)"
 [[ "$(zsh "$update" key)" == ssh-ed25519* ]] && echo "ok made a key"
-echo "private repo, key not added yet: $(zsh "$update" check)"
 rm "$home/updates/key" "$home/updates/key.pub"
 
 echo "== Spoken wake phrases"
@@ -83,5 +82,14 @@ for path in sorted(Path(sys.argv[1]).glob("*.wav")):
         expected = path.stem.startswith("hey") or (path.stem.startswith("name") and wake == "claude")
         wrong += woke != expected
         print("ok " if woke == expected else "BAD", wake, said)
+noise = np.random.default_rng(1)
+for name, sound in (("hiss", noise.normal(0, 0.05, 48000)),
+                    ("rumble", np.convolve(noise.normal(0, 0.5, 48000), np.ones(80) / 80, "same")),
+                    ("silence", np.zeros(48000))):
+    said = hear(sound.astype(np.float32))
+    woke = extract_command(said, "claude") is not None
+    wrong += woke
+    print("BAD" if woke else "ok ", name, repr(said))
+print("noise filter:", hear.filter_noise, "python", sys.version.split()[0])
 sys.exit(wrong > 0)
 PY
