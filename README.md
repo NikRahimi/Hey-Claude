@@ -73,7 +73,8 @@ run any Shortcut you have by name.
 
 **A more human voice:** on the **Voice** tab, choose ElevenLabs, paste a key from
 [elevenlabs.io](https://elevenlabs.io/app/settings/api-keys) and pick a voice. The key
-needs access to Text to Speech, and read access to Voices. These aren't the Claude app's
+needs access to Text to Speech, and read access to Voices. The suggested voices need a
+paid ElevenLabs plan. These aren't the Claude app's
 own voices, which other apps can't use.
 
 ## Privacy and cost

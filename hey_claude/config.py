@@ -26,7 +26,7 @@ class Settings:
     follow_up: float = 6.0  # seconds; 0 is off
     chime: bool = True
     speaker: str = "mac"  # or "elevenlabs"
-    eleven_voice: str = ""  # an ElevenLabs voice id
+    eleven_voice: str = "AaOhDHYJ1XLZk74lXhdE"  # an ElevenLabs voice id
     voice: str = ""  # a name from `say -v '?'`; empty is the Mac's default
     rate: float = 0.0  # words per minute; 0 is the voice's own speed
     whisper: str = "base.en"  # local speech-to-text model

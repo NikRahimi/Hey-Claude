@@ -103,10 +103,14 @@ jobs:
           eleven() { pkill -x HeyClaude; sleep 1; echo '{"speaker": "elevenlabs"}' > "$settings"; open "$app"; sleep 4; screencapture -x "$shots/$1.png"; }
           osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
           show voice clear; eleven eleven-voices
-          echo "picked: $(grep eleven_voice "$settings")" >> "$RUNNER_TEMP/log.txt"
           security delete-generic-password -s hey-claude-elevenlabs > /dev/null
           eleven eleven-key
           kill $fake
+          pkill -x HeyClaude; sleep 1; open "$app"
+          for tint in Regular:Automatic Dark:Dark Tinted:TintedDark Clear:ClearDark; do
+            defaults write -g AppleIconAppearanceTheme -string "${tint##*:}"
+            killall Dock; sleep 5; screencapture -x "$shots/dock-${tint%%:*}.png"
+          done
           pgrep -lx HeyClaude >> "$RUNNER_TEMP/log.txt" || echo "APP NOT RUNNING" >> "$RUNNER_TEMP/log.txt"
           cat "$HOME"/Library/Logs/DiagnosticReports/HeyClaude* 2>/dev/null | head -c 6000 >> "$RUNNER_TEMP/log.txt"
           exit 0

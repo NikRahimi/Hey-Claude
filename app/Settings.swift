@@ -15,7 +15,7 @@ struct Settings: Codable, Equatable {
     var followUp = 6.0
     var chime = true
     var speaker = "mac"
-    var elevenVoice = ""
+    var elevenVoice = "AaOhDHYJ1XLZk74lXhdE"  // Caleb, in ElevenLabs.swift
     var voice = ""
     var rate = 0.0
     var whisper = "base.en"

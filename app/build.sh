@@ -10,13 +10,15 @@ trap 'rm -rf "$work"' EXIT
 bundle="$work/Hey Claude.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources" "$output"
 cp Info.plist "$bundle/Contents/Info.plist"
-cp claude-logo.svg update.sh "$bundle/Contents/Resources/"
+cp claude-logo.svg update.sh Assets.car "$bundle/Contents/Resources/"
 
 swiftc -O -swift-version 5 -enable-bare-slash-regex -parse-as-library \
   -target "$(uname -m)-apple-macos14.0" \
   -o "$bundle/Contents/MacOS/HeyClaude" \
   Settings.swift Engine.swift Glass.swift Pill.swift Updater.swift ElevenLabs.swift SettingsView.swift HeyClaudeApp.swift
 
+# macOS 26 and later uses the layered icon in Assets.car (see icon/). This one is for
+# earlier versions.
 swiftc -o "$work/make_icon" make_icon.swift
 "$work/make_icon" "$work/AppIcon.iconset" claude-logo.svg
 iconutil -c icns -o "$bundle/Contents/Resources/AppIcon.icns" "$work/AppIcon.iconset"

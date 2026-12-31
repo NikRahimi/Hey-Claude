@@ -5,7 +5,22 @@ struct ElevenVoice: Decodable, Identifiable {
     let voiceId: String
     let name: String
     let previewUrl: String?
+    var category: String?
     var id: String { voiceId }
+
+    /// Warm, relaxed voices from ElevenLabs' permanent collection. They need a paid plan.
+    static let suggested = [
+        ElevenVoice(voiceId: "AaOhDHYJ1XLZk74lXhdE", name: "Caleb - Down-to-earth, warm",
+                    previewUrl: samples + "AaOhDHYJ1XLZk74lXhdE/09516965-289e-4f78-9e36-569a22477d09.mp3"),
+        ElevenVoice(voiceId: "OZ0L6eISlOejga3XjDFt", name: "Talia - Soft, caring",
+                    previewUrl: samples + "OZ0L6eISlOejga3XjDFt/feNpPK3UmI71iHFkml8g.mp3"),
+        ElevenVoice(voiceId: "7QN34D2r3hCNwbOYIeK0", name: "Warren - Smooth, laid-back",
+                    previewUrl: samples + "7QN34D2r3hCNwbOYIeK0/63ac2ee7-8046-4b2f-bb6f-7c65437b7d9d.mp3"),
+        ElevenVoice(voiceId: "QtY3JBOUKEB5xzrRfOKc", name: "Maisie - Bright, friendly",
+                    previewUrl: samples + "QtY3JBOUKEB5xzrRfOKc/sxNrxFKYQqJM2twaupIl.mp3")
+    ]
+    private static let samples =
+        "https://storage.googleapis.com/eleven-public-prod/database/workspace/1da06ea679a54975ad96a2221fe6530d/voices/"
 }
 
 /// Lists ElevenLabs voices and plays their samples. The speaking itself is done
@@ -13,7 +28,9 @@ struct ElevenVoice: Decodable, Identifiable {
 @MainActor
 final class ElevenLabs: ObservableObject {
     @Published private(set) var hasKey = APIKey.elevenLabs.exists
+    /// Voices saved in the user's own account.
     @Published private(set) var voices: [ElevenVoice] = []
+    var all: [ElevenVoice] { ElevenVoice.suggested + voices }
     @Published private(set) var isLoading = false
     @Published var problem: String?
     private var player: AVPlayer?
@@ -67,8 +84,12 @@ final class ElevenLabs: ObservableObject {
             let decoder = JSONDecoder()
             decoder.keyDecodingStrategy = .convertFromSnakeCase
             let list = try decoder.decode(List.self, from: data)
-            withAnimation(.bouncy) { voices = list.voices }
-            problem = list.voices.isEmpty ? "This ElevenLabs account has no voices." : nil
+            let known = Set(ElevenVoice.suggested.map(\.id))
+            withAnimation(.bouncy) {
+                // ElevenLabs switched its old "premade" voices off at the end of 2026.
+                voices = list.voices.filter { $0.category != "premade" && !known.contains($0.id) }
+            }
+            problem = nil
         } catch {
             problem = "Couldn't reach ElevenLabs."
         }
@@ -76,14 +97,14 @@ final class ElevenLabs: ObservableObject {
 
     /// Plays the voice's ready-made sample, which costs no credits.
     func preview(_ id: String) {
-        guard let link = voices.first(where: { $0.id == id })?.previewUrl,
+        guard let link = all.first(where: { $0.id == id })?.previewUrl,
               let url = URL(string: link), url.scheme == "https" else { return }
         player = AVPlayer(url: url)
         player?.play()
     }
 
     func hasSample(_ id: String) -> Bool {
-        voices.first { $0.id == id }?.previewUrl != nil
+        all.first { $0.id == id }?.previewUrl != nil
     }
 }
 
@@ -97,19 +118,18 @@ struct ElevenLabsOptions: View {
         Group {
             if eleven.hasKey {
                 Row(label: "Voice") {
-                    if eleven.voices.isEmpty {
-                        if eleven.isLoading {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Button("Try again") { Task { await load() } }.glassButton()
+                    Picker("Voice", selection: $engine.settings.elevenVoice) {
+                        Section("Suggested") {
+                            ForEach(ElevenVoice.suggested) { Text($0.name).tag($0.id) }
                         }
-                    } else {
-                        Picker("Voice", selection: $engine.settings.elevenVoice) {
-                            ForEach(eleven.voices) { Text($0.name).tag($0.id) }
+                        if !eleven.voices.isEmpty {
+                            Section("From your account") {
+                                ForEach(eleven.voices) { Text($0.name).tag($0.id) }
+                            }
                         }
-                        .frame(maxWidth: 300, alignment: .trailing)
-                        .onChange(of: engine.settings.elevenVoice) { _, id in eleven.preview(id) }
                     }
+                    .frame(maxWidth: 300, alignment: .trailing)
+                    .onChange(of: engine.settings.elevenVoice) { _, id in eleven.preview(id) }
                 }
                 HStack {
                     Button("Play sample") { eleven.preview(engine.settings.elevenVoice) }
@@ -136,22 +156,13 @@ struct ElevenLabsOptions: View {
                 Label(problem, systemImage: "exclamationmark.triangle").font(.callout)
             }
         }
-        .task { await load() }
+        .task { await eleven.load() }
     }
 
     private func save() {
         guard eleven.saveKey(key.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
         key = ""
         engine.restart()
-        Task { await load() }
-    }
-
-    private func load() async {
-        await eleven.load()
-        // Start with a voice that works, if none is picked or it's gone.
-        if let first = eleven.voices.first,
-           !eleven.voices.contains(where: { $0.id == engine.settings.elevenVoice }) {
-            engine.settings.elevenVoice = first.id
-        }
+        Task { await eleven.load() }
     }
 }
