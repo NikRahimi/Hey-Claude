@@ -48,7 +48,7 @@ final class Engine: ObservableObject {
 
     @Published private(set) var status = Status.paused
     @Published private(set) var entries: [Entry] = []
-    @Published private(set) var hasKey = APIKey.exists
+    @Published private(set) var hasKey = APIKey.claude.exists
     @Published var settings = Settings.load() {
         didSet {
             guard settings != oldValue else { return }
@@ -107,15 +107,15 @@ final class Engine: ObservableObject {
     }
 
     func saveKey(_ key: String) -> Bool {
-        let saved = APIKey.save(key)
-        hasKey = APIKey.exists
+        let saved = APIKey.claude.save(key)
+        hasKey = APIKey.claude.exists
         if saved { restart() }
         return saved
     }
 
     func removeKey() {
-        APIKey.remove()
-        hasKey = APIKey.exists
+        APIKey.claude.remove()
+        hasKey = APIKey.claude.exists
         restart()
     }
 

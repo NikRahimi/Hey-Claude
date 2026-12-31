@@ -286,17 +286,31 @@ struct WakeChoice: View {
 struct VoicePage: View {
     @EnvironmentObject var engine: Engine
     @State private var voices: [Voice] = []
+    private var lifelike: Bool { engine.settings.speaker == "elevenlabs" }
 
     var body: some View {
         Card(title: "Claude's voice",
-             note: "For more natural voices, open System Settings > Accessibility > Spoken Content, "
-                + "then System Voice > Manage Voices, and download a Premium one.") {
-            Row(label: "Voice") {
-                Picker("Voice", selection: $engine.settings.voice) {
-                    Text("Mac default").tag("")
-                    ForEach(voices) { Text("\($0.name) (\($0.language))").tag($0.name) }
+             note: lifelike
+                ? "The text of each reply goes to ElevenLabs, and uses your credits there. If it "
+                    + "can't answer, your Mac's voice takes over. The key stays in your Keychain."
+                : "For more natural voices, open System Settings > Accessibility > Spoken Content, "
+                    + "then System Voice > Manage Voices, and download a Premium one.") {
+            Picker("Speak with", selection: $engine.settings.speaker.animation(.bouncy)) {
+                Text("Mac voice").tag("mac")
+                Text("ElevenLabs").tag("elevenlabs")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            if lifelike {
+                ElevenLabsOptions()
+            } else {
+                Row(label: "Voice") {
+                    Picker("Voice", selection: $engine.settings.voice) {
+                        Text("Mac default").tag("")
+                        ForEach(voices) { Text("\($0.name) (\($0.language))").tag($0.name) }
+                    }
+                    .frame(maxWidth: 260, alignment: .trailing)
                 }
-                .frame(maxWidth: 260, alignment: .trailing)
             }
             Row(label: "Speed") {
                 Picker("Speed", selection: $engine.settings.rate) {
@@ -307,7 +321,7 @@ struct VoicePage: View {
                 }
                 .fixedSize()
             }
-            Button("Preview", action: preview).glassButton()
+            if !lifelike { Button("Preview", action: preview).glassButton() }
         }
         .task {
             voices = await Task.detached { Voice.installed() }.value
@@ -414,7 +428,7 @@ struct ClaudePage: View {
 
     private func save() {
         let entered = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !APIKey.isValid(entered) {
+        if !APIKey.claude.isValid(entered) {
             problem = "That doesn't look like an API key. It should start with sk-ant-."
         } else if engine.saveKey(entered) {
             key = ""

@@ -71,6 +71,11 @@ can't see your Liked Songs or private playlists. Finding a song takes one web se
 **HomeKit and anything else:** make a Shortcut for it in the Shortcuts app. Claude can
 run any Shortcut you have by name.
 
+**A more human voice:** on the **Voice** tab, choose ElevenLabs, paste a key from
+[elevenlabs.io](https://elevenlabs.io/app/settings/api-keys) and pick a voice. The key
+needs access to Text to Speech, and read access to Voices. These aren't the Claude app's
+own voices, which other apps can't use.
+
 ## Privacy and cost
 
 - Speech is turned into text on your Mac. Audio is never uploaded or saved.
@@ -81,6 +86,8 @@ run any Shortcut you have by name.
   was said.
 - API use is billed to your Claude Console account, separately from normal use of the
   Claude app. Web searches cost extra. Set a spend limit in the Console.
+- If you choose an ElevenLabs voice, the text of Claude's replies goes to ElevenLabs and
+  uses your credits there. With a Mac voice it stays on your Mac.
 - Claude Opus 5.6 needs 30-day data retention on the API.
 - Claude can only use the tools in `hey_claude/mac_tools.py`. It has no shell or file
   access, but it can run your Shortcuts, so mind what those do.
@@ -110,7 +117,7 @@ run any Shortcut you have by name.
 ## Remove it
 
 Quit it, then delete the app, `~/Library/Application Support/Hey Claude`, and the
-`hey-claude` item in Keychain Access.
+`hey-claude` and `hey-claude-elevenlabs` items in Keychain Access.
 
 ## Tests
 

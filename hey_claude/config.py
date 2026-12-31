@@ -25,6 +25,8 @@ class Settings:
     wake: str = "hey_claude"  # or "claude", which answers to both
     follow_up: float = 6.0  # seconds; 0 is off
     chime: bool = True
+    speaker: str = "mac"  # or "elevenlabs"
+    eleven_voice: str = ""  # an ElevenLabs voice id
     voice: str = ""  # a name from `say -v '?'`; empty is the Mac's default
     rate: float = 0.0  # words per minute; 0 is the voice's own speed
     whisper: str = "base.en"  # local speech-to-text model
@@ -81,12 +83,12 @@ def request_options() -> dict:
     return options
 
 
-def keychain_key() -> str | None:
-    """The API key saved by the Mac app, if there is one."""
+def keychain_key(service: str = "hey-claude") -> str | None:
+    """A key saved by the Mac app, if there is one."""
     if sys.platform != "darwin":
         return None
     found = subprocess.run(
-        ["security", "find-generic-password", "-s", "hey-claude", "-w"],
+        ["security", "find-generic-password", "-s", service, "-w"],
         capture_output=True,
         text=True,
     )

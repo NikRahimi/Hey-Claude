@@ -30,6 +30,33 @@ else
   security delete-generic-password -s hey-claude >/dev/null
 fi
 
+echo "== ElevenLabs speech plays, and the Mac voice takes over"
+say -o "$work/hello.wav" --data-format=LEI16@22050 "Hello from the stand-in."
+PYTHONPATH="$PYTHONPATH:$OLDPWD/tests:$PWD/tests" "$python" - "$work/hello.wav" <<'PY'
+import sys, threading, time
+from pathlib import Path
+import fake_elevenlabs
+from hey_claude import config, elevenlabs, speech
+server = fake_elevenlabs.make()
+server.answer = (200, Path(sys.argv[1]).read_bytes())
+threading.Thread(target=server.serve_forever, daemon=True).start()
+elevenlabs.URL = f"http://127.0.0.1:{server.server_port}"
+config.current = lambda: config.Settings(speaker="elevenlabs", eleven_voice="voice0001")
+config.keychain_key = lambda service: fake_elevenlabs.KEY
+used, play = [], speech.Speaker._play
+def watch(self, command, text=""):
+    start = time.monotonic(); worked = play(self, command, text)
+    used.append(command[0]); print(command[0], worked, round(time.monotonic() - start, 1), "s")
+    return worked
+speech.Speaker._play = watch
+speaker = speech.Speaker()
+speaker.say("One."); speaker.say("Two."); speaker.wait()
+server.answer = (401, b"quota_exceeded")
+speaker.say("Three."); speaker.wait()
+assert used[0] == "afplay" and used[-1] == "say", used
+print("ok")
+PY
+
 echo "== The app's background process starts, and stops when the app goes away"
 SECONDS=0
 sleep 12 | ANTHROPIC_API_KEY=unused "$python" -m hey_claude --app >"$work/events" 2>"$work/errors" || true

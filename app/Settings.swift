@@ -14,6 +14,8 @@ struct Settings: Codable, Equatable {
     var wake = "hey_claude"
     var followUp = 6.0
     var chime = true
+    var speaker = "mac"
+    var elevenVoice = ""
     var voice = ""
     var rate = 0.0
     var whisper = "base.en"
@@ -73,27 +75,38 @@ func runTool(_ path: String, _ arguments: [String], input: String? = nil) -> Str
     return process.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
 }
 
-/// The API key, kept in the Keychain. It goes through Apple's `security` tool,
-/// which the Python side also uses, so that macOS doesn't ask about each app.
-enum APIKey {
-    static var exists: Bool {
-        runTool("/usr/bin/security", ["find-generic-password", "-s", "hey-claude"]) != nil
+/// A key kept in the Keychain. It goes through Apple's `security` tool, which the
+/// Python side also uses, so that macOS doesn't ask about each app.
+struct APIKey: Sendable {
+    static let claude = APIKey(service: "hey-claude", prefix: "sk-ant-")
+    static let elevenLabs = APIKey(service: "hey-claude-elevenlabs", prefix: "sk_")
+
+    let service: String
+    let prefix: String
+
+    var exists: Bool {
+        runTool("/usr/bin/security", ["find-generic-password", "-s", service]) != nil
     }
 
-    static func isValid(_ key: String) -> Bool {
-        key.wholeMatch(of: /sk-ant-[A-Za-z0-9_\-]{20,}/) != nil
+    func isValid(_ key: String) -> Bool {
+        key.hasPrefix(prefix) && key.wholeMatch(of: /[A-Za-z0-9_\-]{24,}/) != nil
     }
 
-    static func save(_ key: String) -> Bool {
+    func read() -> String? {
+        runTool("/usr/bin/security", ["find-generic-password", "-s", service, "-w"])?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func save(_ key: String) -> Bool {
         guard isValid(key) else { return false }
         // Sent as input, not as an argument that other programs could see.
         runTool("/usr/bin/security", ["-i"],
-                input: "add-generic-password -U -a hey-claude -s hey-claude -w \(key)\n")
+                input: "add-generic-password -U -a hey-claude -s \(service) -w \(key)\n")
         return exists
     }
 
-    static func remove() {
-        runTool("/usr/bin/security", ["delete-generic-password", "-s", "hey-claude"])
+    func remove() {
+        runTool("/usr/bin/security", ["delete-generic-password", "-s", service])
     }
 }
 

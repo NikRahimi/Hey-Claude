@@ -96,6 +96,17 @@ jobs:
             sleep 3; screencapture -x "$shots/pill-$mode.png"
             wait $recording
           done
+          python tests/fake_elevenlabs.py 8123 & fake=$!
+          echo "add-generic-password -U -a hey-claude -s hey-claude-elevenlabs -w sk_test0000000000000000000000" | security -i
+          defaults write local.hey-claude elevenLabsPort -int 8123
+          settings="$HOME/Library/Application Support/Hey Claude/settings.json"
+          eleven() { pkill -x HeyClaude; sleep 1; echo '{"speaker": "elevenlabs"}' > "$settings"; open "$app"; sleep 4; screencapture -x "$shots/$1.png"; }
+          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
+          show voice clear; eleven eleven-voices
+          echo "picked: $(grep eleven_voice "$settings")" >> "$RUNNER_TEMP/log.txt"
+          security delete-generic-password -s hey-claude-elevenlabs > /dev/null
+          eleven eleven-key
+          kill $fake
           pgrep -lx HeyClaude >> "$RUNNER_TEMP/log.txt" || echo "APP NOT RUNNING" >> "$RUNNER_TEMP/log.txt"
           cat "$HOME"/Library/Logs/DiagnosticReports/HeyClaude* 2>/dev/null | head -c 6000 >> "$RUNNER_TEMP/log.txt"
           exit 0

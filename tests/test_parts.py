@@ -214,3 +214,68 @@ def test_stop_skips_the_rest_of_the_answer(monkeypatch):
     speaker.say("Three.")
     speaker.wait()
     assert said == ["One.", "Three."]
+
+
+@pytest.fixture
+def eleven(monkeypatch):
+    """A Speaker that talks to a fake ElevenLabs, and notes what it would play."""
+    import threading
+
+    import fake_elevenlabs
+    from hey_claude import config, elevenlabs, speech
+
+    server = fake_elevenlabs.make()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(elevenlabs, "URL", f"http://127.0.0.1:{server.server_port}")
+    mine = config.Settings(speaker="elevenlabs", eleven_voice="voice0001", rate=260.0)
+    monkeypatch.setattr(config, "current", lambda: mine)
+    monkeypatch.setattr(config, "keychain_key", lambda service: fake_elevenlabs.KEY)
+    server.events, server.played = [], []
+    monkeypatch.setattr(speech, "emit", lambda kind, text: server.events.append((kind, text)))
+
+    def play(self, command, text=""):
+        from pathlib import Path
+
+        if command[0] == "afplay":
+            server.file = Path(command[1])
+            text = server.file.read_bytes()
+        server.played.append((command[0], text))
+        return True
+
+    monkeypatch.setattr(speech.Speaker, "_play", play)
+    server.speaker = speech.Speaker()
+    server.speaker.enabled = True
+    yield server
+    server.shutdown()
+
+
+def test_elevenlabs_speaks_in_order(eleven):
+    eleven.speaker.say("One.")
+    eleven.speaker.say("Two.")
+    eleven.speaker.wait()
+    assert eleven.played == [("afplay", b"sound")] * 2
+    assert eleven.events == [("claude", "One."), ("claude", "Two.")]
+    path, key, _ = eleven.requests[0]
+    assert path.startswith("/v1/text-to-speech/voice0001/stream") and key.startswith("sk_")
+    assert {body["text"] for _, _, body in eleven.requests} == {"One.", "Two."}
+    assert eleven.requests[0][2]["voice_settings"] == {"speed": 1.2}
+    assert not eleven.file.exists()
+
+
+def test_mac_voice_takes_over_and_says_why_once(eleven):
+    eleven.answer = (401, b'{"detail": {"status": "quota_exceeded"}}')
+    for text in ("One.", "Two.", "Three."):
+        eleven.speaker.say(text)
+    eleven.speaker.wait()
+    assert eleven.played == [("say", "One."), ("say", "Two."), ("say", "Three.")]
+    problems = [text for kind, text in eleven.events if kind == "problem"]
+    assert problems == ["Using the Mac voice for now: ElevenLabs is out of credits."]
+
+
+def test_mac_voice_takes_over_when_offline(eleven, monkeypatch):
+    from hey_claude import elevenlabs
+
+    monkeypatch.setattr(elevenlabs, "URL", "http://127.0.0.1:9")
+    eleven.speaker.say("Hello.")
+    eleven.speaker.wait()
+    assert eleven.played == [("say", "Hello.")]

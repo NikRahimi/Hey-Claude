@@ -15,7 +15,7 @@ cp claude-logo.svg update.sh "$bundle/Contents/Resources/"
 swiftc -O -swift-version 5 -enable-bare-slash-regex -parse-as-library \
   -target "$(uname -m)-apple-macos14.0" \
   -o "$bundle/Contents/MacOS/HeyClaude" \
-  Settings.swift Engine.swift Glass.swift Pill.swift Updater.swift SettingsView.swift HeyClaudeApp.swift
+  Settings.swift Engine.swift Glass.swift Pill.swift Updater.swift ElevenLabs.swift SettingsView.swift HeyClaudeApp.swift
 
 swiftc -o "$work/make_icon" make_icon.swift
 "$work/make_icon" "$work/AppIcon.iconset" claude-logo.svg

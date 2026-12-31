@@ -5,8 +5,10 @@ import re
 import shutil
 import subprocess
 import threading
+from concurrent.futures import Future, ThreadPoolExecutor
 
 from . import config
+from .elevenlabs import ElevenLabs, Unavailable
 from .events import emit
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -40,8 +42,12 @@ class Speaker:
 
     def __init__(self):
         self.enabled = shutil.which("say") is not None
-        self.queue: queue.Queue[str] = queue.Queue()
+        self.queue: queue.Queue[tuple[str, Future | None]] = queue.Queue()
         self.playing: subprocess.Popen | None = None
+        self.elevenlabs = ElevenLabs()
+        # Sentences are fetched while earlier ones play, so there are no gaps.
+        self.fetcher = ThreadPoolExecutor(max_workers=2)
+        self.before = ""  # the sentence before, if it's part of the same answer
         self.stopped = False  # True drops speech until the next request
         self.idle = False  # True when no conversation is going on
         threading.Thread(target=self._run, daemon=True).start()
@@ -52,8 +58,14 @@ class Speaker:
 
     def say(self, text: str) -> None:
         text = clean_for_speech(text)
-        if text and not self.stopped:
-            self.queue.put(text)
+        if not text or self.stopped:
+            return
+        sound = None
+        if self.enabled and config.current().speaker == "elevenlabs":
+            before = self.before if self.busy else ""
+            sound = self.fetcher.submit(self.elevenlabs.fetch, text, before)
+        self.before = text
+        self.queue.put((text, sound))
 
     def stop(self) -> None:
         """Stop talking now, and skip the rest of this answer."""
@@ -72,23 +84,9 @@ class Speaker:
 
     def _run(self) -> None:
         while True:
-            text = self.queue.get()
+            text, sound = self.queue.get()
             try:
-                if self.stopped:
-                    continue
-                emit("claude", text)
-                if self.enabled:
-                    command = ["say"]
-                    settings = config.current()
-                    if settings.voice:
-                        command += ["-v", settings.voice]
-                    if settings.rate:
-                        command += ["-r", str(round(settings.rate))]
-                    # Text goes through stdin so it can't be read as an option.
-                    self.playing = subprocess.Popen(
-                        command, stdin=subprocess.PIPE, text=True
-                    )
-                    self.playing.communicate(text)
+                self._speak(text, sound)
             except OSError as error:  # includes being stopped mid-sentence
                 if not self.stopped:
                     emit("problem", f"Couldn't speak: {error}")
@@ -97,3 +95,40 @@ class Speaker:
                 self.queue.task_done()
                 if self.idle and not self.busy:  # a timer went off
                     emit("status", "listening")
+
+    def _speak(self, text: str, sound: Future | None) -> None:
+        file = None
+        if sound and not (self.stopped and sound.cancel()):
+            try:
+                file = sound.result()
+            except Unavailable as reason:
+                if str(reason):
+                    emit("problem", f"Using the Mac voice for now: {reason}.")
+        try:
+            if self.stopped:
+                return
+            emit("claude", text)
+            if not self.enabled:
+                return
+            if file and self._play(["afplay", str(file)]):
+                return
+            if not self.stopped:
+                self._play(self._mac_voice(), text)
+        finally:
+            if file:
+                file.unlink(missing_ok=True)
+
+    def _mac_voice(self) -> list[str]:
+        settings = config.current()
+        command = ["say"]
+        if settings.voice:
+            command += ["-v", settings.voice]
+        if settings.rate:
+            command += ["-r", str(round(settings.rate))]
+        return command
+
+    def _play(self, command: list[str], text: str = "") -> bool:
+        # Text goes through stdin so it can't be read as an option.
+        self.playing = subprocess.Popen(command, stdin=subprocess.PIPE, text=True)
+        self.playing.communicate(text)
+        return self.playing.returncode == 0
