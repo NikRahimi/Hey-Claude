@@ -42,13 +42,9 @@ struct SettingsView: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .padding(.top, 44)
-        .frame(width: 560, height: 620)
+        .frame(width: 560, height: 664)
         .background {
-            ZStack {
-                WindowGlass()
-                (tint.color ?? .clear).opacity(0.10)
-            }
-            .ignoresSafeArea()
+            WindowBackground(tint: tint.color).ignoresSafeArea()
         }
         .tint(tint.color ?? .accentColor)
     }
@@ -106,7 +102,6 @@ struct Card<Content: View>: View {
     let title: String
     var note: String?
     @ViewBuilder let content: Content
-    @AppStorage("tint") private var tint = Tint.clear
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -119,7 +114,7 @@ struct Card<Content: View>: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glass(tint.color)
+        .panel()
     }
 }
 
@@ -351,7 +346,7 @@ struct LookPage: View {
                         VStack(spacing: 6) {
                             Circle()
                                 .fill((choice.color ?? .white).opacity(choice == .clear ? 0.15 : 0.75))
-                                .overlay(Circle().strokeBorder(.white.opacity(0.4)))
+                                .overlay(Circle().strokeBorder(.primary.opacity(0.25)))
                                 .overlay {
                                     if tint == choice { Image(systemName: "checkmark").bold() }
                                 }

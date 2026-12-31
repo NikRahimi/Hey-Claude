@@ -30,6 +30,7 @@ final class Engine: ObservableObject {
             case .listening: "waveform"
             case .hearing: "ear"
             case .speaking: "speaker.wave.2"
+            case .needsKey: "key"
             default: "exclamationmark.triangle"
             }
         }

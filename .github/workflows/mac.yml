@@ -19,6 +19,36 @@ jobs:
       - name: Install with the real setup script
         run: ./setup.command 2>&1 | tee "$RUNNER_TEMP/log.txt"
         shell: bash
+      - name: Screenshots
+        if: always()
+        run: |
+          set +e
+          shots="$RUNNER_TEMP/shots"; mkdir -p "$shots"
+          app="$HOME/Applications/Hey Claude.app"
+          sips -s format png "$app/Contents/Resources/AppIcon.icns" --out "$shots/icon.png"
+          picture="$(ls /System/Library/Desktop\ Pictures/*.heic | grep -iE 'tahoe|sequoia|sonoma' | head -1)"
+          [ -n "$picture" ] || picture="$(ls /System/Library/Desktop\ Pictures/*.heic | head -1)"
+          osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$picture\"" 2>&1 | tee -a "$RUNNER_TEMP/log.txt"
+          echo "wallpaper: $picture" >> "$RUNNER_TEMP/log.txt"; sleep 3
+          show() { defaults write local.hey-claude page "$1"; defaults write local.hey-claude tint "$2"; }
+          for look in general:clear voice:blue claude:purple look:orange activity:clear; do
+            pkill -x HeyClaude; sleep 1
+            show "${look%%:*}" "${look##*:}"
+            open "$app"; sleep 3
+            screencapture -x "$shots/${look%%:*}.png"
+          done
+          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
+          show general purple; sleep 2; screencapture -x "$shots/dark.png"
+          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
+          show general clear; sleep 2
+          screencapture -x -v -V 13 "$shots/clip.mov" & sleep 2
+          for look in voice:clear claude:clear look:clear look:blue look:purple look:orange general:orange; do
+            show "${look%%:*}" "${look##*:}"; sleep 1.5
+          done
+          wait
+          pgrep -lx HeyClaude >> "$RUNNER_TEMP/log.txt" || echo "APP NOT RUNNING" >> "$RUNNER_TEMP/log.txt"
+          cat "$HOME"/Library/Logs/DiagnosticReports/HeyClaude* 2>/dev/null | head -c 6000 >> "$RUNNER_TEMP/log.txt"
+        shell: bash
       - name: Unit tests
         run: |
           python="$HOME/Library/Application Support/Hey Claude/venv/bin/python"
@@ -28,28 +58,10 @@ jobs:
       - name: Mac checks
         run: (cd "$HOME/Library/Application Support/Hey Claude" && PYTHONPATH="$PWD" zsh "$GITHUB_WORKSPACE/tests/mac_check.sh") 2>&1 | tee -a "$RUNNER_TEMP/log.txt"
         shell: bash
-      - name: Screenshots
+      - name: Publish log and screenshots
         if: always()
         run: |
-          set +e
           shots="$RUNNER_TEMP/shots"; mkdir -p "$shots"
-          app="$HOME/Applications/Hey Claude.app"
-          sips -s format png "$app/Contents/Resources/AppIcon.icns" --out "$shots/icon.png"
-          show() { defaults write local.hey-claude page "$1"; defaults write local.hey-claude tint "$2"; }
-          for look in general:clear voice:blue claude:purple look:orange activity:clear; do
-            pkill -x HeyClaude; sleep 1
-            show "${look%%:*}" "${look##*:}"
-            open "$app"; sleep 3
-            screencapture -x "$shots/${look%%:*}.png"
-          done
-          show general clear; sleep 1
-          screencapture -x -v -V 13 "$shots/clip.mov" & sleep 2
-          for look in voice:clear claude:clear look:clear look:blue look:purple look:orange general:orange; do
-            show "${look%%:*}" "${look##*:}"; sleep 1.5
-          done
-          wait
-          pgrep -lx HeyClaude >> "$RUNNER_TEMP/log.txt" || echo "APP NOT RUNNING" >> "$RUNNER_TEMP/log.txt"
-          cat "$HOME"/Library/Logs/DiagnosticReports/HeyClaude* 2>/dev/null | head -c 6000 >> "$RUNNER_TEMP/log.txt"
           cp "$RUNNER_TEMP/log.txt" "$shots/" || true
           cd "$shots" && git init -q -b screenshots && git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -qm "Screenshots for $GITHUB_SHA"

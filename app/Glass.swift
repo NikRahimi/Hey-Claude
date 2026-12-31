@@ -44,8 +44,43 @@ extension View {
     }
 }
 
-/// Lets the desktop show through the window, blurred.
-struct WindowGlass: NSViewRepresentable {
+/// The window itself: one sheet of glass that the desktop shows through.
+struct WindowBackground: View {
+    let tint: Color?
+    private let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+
+    var body: some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            Color.clear.glassEffect(.regular.tint(tint?.opacity(0.22)), in: shape)
+        } else {
+            frosted
+        }
+        #else
+        frosted
+        #endif
+    }
+
+    private var frosted: some View {
+        ZStack {
+            BehindWindowBlur()
+            (tint ?? .clear).opacity(0.10)
+        }
+        .clipShape(shape)
+    }
+}
+
+extension View {
+    /// A quiet panel on top of the window's glass. Stacking more glass here
+    /// would turn it milky and hide the effect.
+    func panel(radius: CGFloat = 20) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(.primary.opacity(0.05), in: shape)
+            .overlay(shape.strokeBorder(.primary.opacity(0.08)))
+    }
+}
+
+struct BehindWindowBlur: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = .underWindowBackground
