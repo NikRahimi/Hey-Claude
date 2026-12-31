@@ -41,6 +41,9 @@ class Speaker:
     def __init__(self):
         self.enabled = shutil.which("say") is not None
         self.queue: queue.Queue[str] = queue.Queue()
+        self.playing: subprocess.Popen | None = None
+        self.stopped = False  # True drops speech until the next request
+        self.idle = False  # True when no conversation is going on
         threading.Thread(target=self._run, daemon=True).start()
 
     @property
@@ -49,9 +52,14 @@ class Speaker:
 
     def say(self, text: str) -> None:
         text = clean_for_speech(text)
-        if text:
-            emit("claude", text)
+        if text and not self.stopped:
             self.queue.put(text)
+
+    def stop(self) -> None:
+        """Stop talking now, and skip the rest of this answer."""
+        self.stopped = True
+        if self.playing:
+            self.playing.terminate()
 
     def wait(self) -> None:
         self.queue.join()
@@ -66,6 +74,9 @@ class Speaker:
         while True:
             text = self.queue.get()
             try:
+                if self.stopped:
+                    continue
+                emit("claude", text)
                 if self.enabled:
                     command = ["say"]
                     settings = config.current()
@@ -74,6 +85,15 @@ class Speaker:
                     if settings.rate:
                         command += ["-r", str(round(settings.rate))]
                     # Text goes through stdin so it can't be read as an option.
-                    subprocess.run(command, input=text, text=True, check=False)
+                    self.playing = subprocess.Popen(
+                        command, stdin=subprocess.PIPE, text=True
+                    )
+                    self.playing.communicate(text)
+            except OSError as error:  # includes being stopped mid-sentence
+                if not self.stopped:
+                    emit("problem", f"Couldn't speak: {error}")
             finally:
+                self.playing = None
                 self.queue.task_done()
+                if self.idle and not self.busy:  # a timer went off
+                    emit("status", "listening")

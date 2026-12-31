@@ -41,12 +41,16 @@ struct MenuContent: View {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let engine = Engine()
     private var window: NSWindow?
+    private var pill: PillPanel?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Stay in the menu bar when macOS opened us at login.
         let event = NSAppleEventManager.shared().currentAppleEvent
         let reason = event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue
+        pill = PillPanel(state: engine.pill) { [engine] in engine.stopTalking() }
         engine.start()
+        // Used by the automated screenshots: open with `--args -demo YES`.
+        if UserDefaults.standard.bool(forKey: "demo") { Task { await engine.pill.demo() } }
         if reason != keyAELaunchedAsLogInItem || !engine.status.isRunning { showSettings() }
     }
 

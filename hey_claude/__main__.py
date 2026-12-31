@@ -26,6 +26,10 @@ def run_text(brain: Brain, speaker: Speaker) -> None:
             speaker.wait()
 
 
+def emit_level(level: float) -> None:
+    emit("level", str(level))
+
+
 def run_voice(speaker: Speaker, brain: Brain | None) -> None:
     """The main loop. Without a brain, it only reports what it hears."""
     from .audio import Microphone
@@ -37,8 +41,24 @@ def run_voice(speaker: Speaker, brain: Brain | None) -> None:
     with Microphone(is_muted=lambda: speaker.busy) as mic:
         emit("status", "listening")
         started, warned = time.monotonic(), False
+        spotted = False
+
+        def spot(audio) -> bool:
+            """Notice the wake phrase before the sentence is finished."""
+            nonlocal spotted
+            wake = config.current().wake
+            spotted = extract_command(transcribe(audio), wake) is not None
+            if spotted:
+                speaker.idle = False
+                emit("status", "hearing")
+            return spotted
+
         while True:
-            audio = mic.listen(timeout=5)
+            speaker.idle = True
+            if spotted:
+                spotted = False
+                emit("status", "listening")
+            audio = mic.listen(5, spot if brain else None, emit_level if brain else None)
             settings = config.current()
             if settings.whisper != transcribe.name:
                 emit("status", "loading")
@@ -63,6 +83,8 @@ def run_voice(speaker: Speaker, brain: Brain | None) -> None:
                 continue
             if command is None:
                 continue
+            speaker.idle = False
+            speaker.stopped = False
             if not command:
                 speaker.chime()
                 mic.flush()
@@ -71,20 +93,21 @@ def run_voice(speaker: Speaker, brain: Brain | None) -> None:
             while command:
                 emit("you", command)
                 emit("status", "thinking")
+                speaker.stopped = False
                 brain.ask(command)
                 speaker.wait()
                 time.sleep(0.2)
                 mic.flush()
                 emit("status", "hearing")
                 command = hear(mic, transcribe, config.current().follow_up)
-            emit("status", "listening")
+            spotted = True  # back to waiting, at the top of the loop
 
 
 def hear(mic, transcribe, seconds: float) -> str:
     """One request, with or without the wake phrase. Empty if none came."""
     if seconds <= 0:
         return ""
-    audio = mic.listen(timeout=seconds)
+    audio = mic.listen(seconds, on_level=emit_level)
     if audio is None:
         return ""
     transcript = transcribe(audio)
@@ -92,9 +115,12 @@ def hear(mic, transcribe, seconds: float) -> str:
     return transcript if command is None else command
 
 
-def quit_with_app() -> None:
-    """The app holds our input open. When it goes away, so do we."""
-    sys.stdin.buffer.read()
+def follow_app(speaker: Speaker) -> None:
+    """Take orders from the app. When it goes away, so do we."""
+    for line in sys.stdin:
+        if line.strip() == "stop":
+            speaker.stop()
+    speaker.stop()
     os._exit(0)
 
 
@@ -112,9 +138,10 @@ def main() -> None:
 
     if args.app:
         events.for_app = True
-        threading.Thread(target=quit_with_app, daemon=True).start()
 
     speaker = Speaker()
+    if args.app:
+        threading.Thread(target=follow_app, args=[speaker], daemon=True).start()
     try:
         if args.listen_test:
             run_voice(speaker, None)

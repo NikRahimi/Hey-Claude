@@ -32,7 +32,7 @@ extension View {
         if #available(macOS 26, *) {
             glassEffect(
                 .regular.tint(tint?.opacity(strength)).interactive(interactive),
-                in: .rect(cornerRadius: radius))
+                in: .rect(cornerRadius: radius, style: .continuous))
         } else {
             frosted(tint, strength, radius)
         }
@@ -89,7 +89,7 @@ struct Pane: ViewModifier {
         if #available(macOS 26, *) {
             content.glassEffect(
                 .clear.tint(wash.opacity(frost)).interactive(),
-                in: .rect(cornerRadius: radius))
+                in: .rect(cornerRadius: radius, style: .continuous))
         } else {
             content.glass(tint.color, radius: radius)
         }
@@ -110,6 +110,32 @@ extension View {
 
     /// Quieter than normal text, but still readable over glass.
     func quiet() -> some View { foregroundStyle(.primary.opacity(0.72)) }
+}
+
+/// Buttons that squash when pressed and spring back.
+struct Springy: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.93 : 1)
+            .animation(.bouncy(duration: 0.35, extraBounce: 0.2), value: configuration.isPressed)
+    }
+}
+
+/// Makes a pane spring into place when it appears.
+struct SpringIn: ViewModifier {
+    let delay: Double
+    @State private var landed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(landed || reduceMotion ? 1 : 0.94)
+            .offset(y: landed || reduceMotion ? 0 : 22)
+            .opacity(landed ? 1 : 0)
+            .onAppear {
+                withAnimation(.bouncy(duration: 0.5, extraBounce: 0.1).delay(delay)) { landed = true }
+            }
+    }
 }
 
 /// Lets neighbouring panes of glass blend and move as one material.

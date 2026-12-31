@@ -56,16 +56,16 @@ struct SettingsView: View {
 
     private var header: some View {
         HStack(spacing: 14) {
-            Image(systemName: engine.status.symbol)
-                .font(.title2.weight(.semibold))
-                .contentTransition(.symbolEffect(.replace))
+            HeaderLogo(pill: engine.pill)
+                .frame(width: 26, height: 26)
                 .frame(width: 48, height: 48)
                 .foregroundStyle(.white)
                 .background(tint.color ?? .claudeOrange, in: .circle)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Hey Claude").font(.title2.weight(.semibold))
-                Text(engine.status.title).quiet()
+                Text(engine.status.title).quiet().contentTransition(.opacity)
+                    .animation(.snappy, value: engine.status)
             }
             Spacer()
             Button(engine.status.isRunning ? "Pause" : "Start") {
@@ -83,7 +83,7 @@ struct SettingsView: View {
         HStack(spacing: 4) {
             ForEach(Page.allCases) { item in
                 Button {
-                    withAnimation(.snappy) { page = item }
+                    withAnimation(.bouncy(duration: 0.4, extraBounce: 0.1)) { page = item }
                 } label: {
                     Label(item.title, systemImage: item.symbol)
                         .font(.callout.weight(.medium))
@@ -93,13 +93,13 @@ struct SettingsView: View {
                         .padding(.vertical, 8)
                         .background {
                             if page == item {
-                                Capsule().fill((tint.color ?? .claudeOrange).opacity(0.32))
+                                Capsule(style: .continuous).fill((tint.color ?? .claudeOrange).opacity(0.32))
                                     .matchedGeometryEffect(id: "tab", in: selection)
                             }
                         }
-                        .contentShape(.capsule)
+                        .contentShape(.capsule(style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Springy())
                 .accessibilityAddTraits(page == item ? .isSelected : [])
             }
         }
@@ -109,10 +109,16 @@ struct SettingsView: View {
     }
 }
 
+struct HeaderLogo: View {
+    @ObservedObject var pill: PillState
+    var body: some View { LivingLogo(phase: pill.phase, level: pill.level) }
+}
+
 /// A titled glass panel holding a few settings.
 struct Card<Content: View>: View {
     let title: String
     var note: String?
+    var delay = 0.0
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -127,6 +133,7 @@ struct Card<Content: View>: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .pane(radius: 24)
+        .modifier(SpringIn(delay: delay))
     }
 }
 
@@ -160,7 +167,8 @@ struct GeneralPage: View {
             }
         }
         Card(title: "Conversation",
-             note: "While it waits for a follow-up, anything said nearby is sent to Claude.") {
+             note: "While it waits for a follow-up, anything said nearby is sent to Claude.",
+             delay: 0.05) {
             Row(label: "Wait for a follow-up") {
                 Picker("Wait for a follow-up", selection: $engine.settings.followUp) {
                     Text("Off").tag(0.0)
@@ -174,7 +182,7 @@ struct GeneralPage: View {
                 Toggle("Play a sound", isOn: $engine.settings.chime).toggleStyle(.switch)
             }
         }
-        Card(title: "Startup", note: loginProblem) {
+        Card(title: "Startup", note: loginProblem, delay: 0.1) {
             Row(label: "Open at login") {
                 Toggle("Open at login", isOn: $opensAtLogin).toggleStyle(.switch)
                     .onChange(of: opensAtLogin) { _, wanted in setLogin(wanted) }
@@ -207,18 +215,20 @@ struct WakeChoice: View {
     var body: some View {
         let selected = engine.settings.wake == value
         Button {
-            withAnimation(.snappy) { engine.settings.wake = value }
+            withAnimation(.bouncy(duration: 0.4, extraBounce: 0.1)) { engine.settings.wake = value }
         } label: {
             HStack {
                 Text("“\(phrase)”").font(.title3.weight(.semibold))
                 Spacer()
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .contentTransition(.symbolEffect(.replace))
+                    .symbolEffect(.bounce, value: selected)
                     .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary.opacity(0.5)))
             }
             .padding(16)
-            .contentShape(.rect(cornerRadius: 16))
+            .contentShape(.rect(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Springy())
         .glass(selected ? tint.color ?? .claudeOrange : nil, strength: 0.45, radius: 16,
                interactive: true)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -255,7 +265,8 @@ struct VoicePage: View {
             voices = await Task.detached { Voice.installed() }.value
         }
         Card(title: "Hearing you",
-             note: "Changing this downloads a new speech model once. It all runs on your Mac.") {
+             note: "Changing this downloads a new speech model once. It all runs on your Mac.",
+             delay: 0.05) {
             Row(label: "Speech recognition") {
                 Picker("Speech recognition", selection: $engine.settings.whisper) {
                     Text("Fastest").tag("tiny.en")
@@ -302,7 +313,7 @@ struct ClaudePage: View {
                 Link("Get a key", destination: URL(string: "https://platform.claude.com/settings/keys")!)
             }
         }
-        Card(title: "Thinking") {
+        Card(title: "Thinking", delay: 0.05) {
             Row(label: "Model") {
                 Picker("Model", selection: $engine.settings.model) {
                     Text("Opus 5.6 (smartest)").tag("claude-opus-5-6")
@@ -321,7 +332,7 @@ struct ClaudePage: View {
             }
         }
         Card(title: "Claude may",
-             note: "Finding music on Spotify always uses a web search.") {
+             note: "Finding music on Spotify always uses a web search.", delay: 0.1) {
             Row(label: "Search the web") {
                 Toggle("Search the web", isOn: $engine.settings.webSearch).toggleStyle(.switch)
             }
@@ -347,6 +358,7 @@ struct ClaudePage: View {
 struct LookPage: View {
     @AppStorage("tint") private var tint = Tint.clear
     @AppStorage("frost") private var frost = Pane.defaultFrost
+    @EnvironmentObject var engine: Engine
 
     var body: some View {
         Card(title: "Glass tint",
@@ -355,7 +367,7 @@ struct LookPage: View {
             HStack(spacing: 10) {
                 ForEach(Tint.allCases) { choice in
                     Button {
-                        withAnimation(.snappy) { tint = choice }
+                        withAnimation(.bouncy(duration: 0.4, extraBounce: 0.1)) { tint = choice }
                     } label: {
                         VStack(spacing: 6) {
                             Circle()
@@ -365,18 +377,20 @@ struct LookPage: View {
                                     if tint == choice { Image(systemName: "checkmark").bold() }
                                 }
                                 .frame(width: 34, height: 34)
+                                .scaleEffect(tint == choice ? 1.15 : 1)
                             Text(choice.rawValue.capitalized).font(.caption)
                         }
                         .frame(maxWidth: .infinity)
                         .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(Springy())
                     .accessibilityAddTraits(tint == choice ? .isSelected : [])
                 }
             }
         }
         if #available(macOS 26, *) {
-            Card(title: "Glass clarity", note: "Move it toward Frosted if text is hard to read.") {
+            Card(title: "Glass clarity", note: "Move it toward Frosted if text is hard to read.",
+                 delay: 0.05) {
                 HStack(spacing: 12) {
                     Text("Clear")
                     Slider(value: $frost, in: 0.05...0.85) { Text("Glass clarity") }
@@ -384,6 +398,11 @@ struct LookPage: View {
                     Text("Frosted")
                 }
             }
+        }
+        Card(title: "Pill", note: "Drops in at the top right when Claude hears its name, and moves "
+                + "with your voice. While Claude talks, click the circle to stop it.",
+             delay: 0.1) {
+            Button("Preview") { Task { await engine.pill.demo() } }.glassButton()
         }
     }
 }

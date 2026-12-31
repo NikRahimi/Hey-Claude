@@ -12,6 +12,17 @@ FRAME = 480  # 30 ms
 FRAME_SECONDS = FRAME / SAMPLE_RATE
 
 
+# How far into someone talking to check early for the wake phrase, in seconds.
+SPOT_AT = (1.0, 1.8, 2.8)
+
+
+def loudness(frame: np.ndarray) -> float:
+    """How loud a frame sounds, from 0 (quiet room) to 1 (loud voice)."""
+    rms = float(np.sqrt(np.mean(np.square(frame))))
+    decibels = 20 * np.log10(max(rms, 1e-6))
+    return round(float(np.clip((decibels + 55) / 40, 0, 1)), 2)
+
+
 class Segmenter:
     """Turns a stream of 30 ms frames into utterances, using loudness.
 
@@ -37,6 +48,10 @@ class Segmenter:
     def active(self) -> bool:
         """True while someone is in the middle of speaking."""
         return bool(self.frames)
+
+    @property
+    def seconds(self) -> float:
+        return len(self.frames) * FRAME_SECONDS
 
     def push(self, frame: np.ndarray) -> np.ndarray | None:
         """Add a frame. Returns a whole utterance when one has just ended."""
@@ -117,8 +132,21 @@ class Microphone:
                 break
         self.segmenter.reset()
 
-    def listen(self, timeout: float | None = None) -> np.ndarray | None:
-        """Wait for one utterance. None if nobody starts speaking in time."""
+    def listen(
+        self,
+        timeout: float | None = None,
+        spot: Callable[[np.ndarray], bool] | None = None,
+        on_level: Callable[[float], None] | None = None,
+    ) -> np.ndarray | None:
+        """Wait for one utterance. None if nobody starts speaking in time.
+
+        spot is given the start of an utterance while it is still going on, and
+        says whether it is meant for us. on_level gets the loudness of speech
+        that is; without spot, that is everything.
+        """
+        checks: list[float] = []
+        ours = spot is None
+        count = 0
         deadline = None if timeout is None else time.monotonic() + timeout
         while True:
             if (
@@ -138,3 +166,12 @@ class Microphone:
             utterance = self.segmenter.push(frame)
             if utterance is not None:
                 return utterance
+            count += 1
+            # Skip levels while catching up, so the animation stays live.
+            if on_level and ours and count % 2 == 0 and self.frames.qsize() < 4:
+                on_level(loudness(frame))
+            if not self.segmenter.active:
+                checks = list(SPOT_AT)
+            elif not ours and checks and self.segmenter.seconds >= checks[0]:
+                checks.pop(0)
+                ours = spot(np.concatenate(self.segmenter.frames))

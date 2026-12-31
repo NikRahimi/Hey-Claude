@@ -48,6 +48,15 @@ jobs:
             show "${look%%:*}" "${look##*:}"; sleep 1.5
           done
           wait
+          show look clear
+          for mode in light dark; do
+            [ $mode = dark ] && osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
+            pkill -x HeyClaude; sleep 1
+            screencapture -x -v -V 13 "$shots/pill-$mode.mov" & recording=$!
+            sleep 1.5; open "$app" --args -demo YES
+            sleep 3; screencapture -x "$shots/pill-$mode.png"
+            wait $recording
+          done
           pgrep -lx HeyClaude >> "$RUNNER_TEMP/log.txt" || echo "APP NOT RUNNING" >> "$RUNNER_TEMP/log.txt"
           cat "$HOME"/Library/Logs/DiagnosticReports/HeyClaude* 2>/dev/null | head -c 6000 >> "$RUNNER_TEMP/log.txt"
           exit 0

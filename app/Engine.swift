@@ -58,6 +58,7 @@ final class Engine: ObservableObject {
         }
     }
 
+    let pill = PillState()
     private var process: Process?
     private var input: Pipe?
     private var pending = Data()
@@ -91,12 +92,18 @@ final class Engine: ObservableObject {
         process = nil
         input = nil
         running?.terminate()
+        pill.hide()
         status = .paused
     }
 
     func restart() {
         stop()
         start()
+    }
+
+    /// Cuts Claude off in the middle of an answer.
+    func stopTalking() {
+        try? input?.fileHandleForWriting.write(contentsOf: Data("stop\n".utf8))
     }
 
     func saveKey(_ key: String) -> Bool {
@@ -148,6 +155,7 @@ final class Engine: ObservableObject {
         guard ended === process else { return }  // we stopped it ourselves
         process = nil
         input = nil
+        pill.hide()
         let log = (try? String(contentsOf: Paths.log, encoding: .utf8)) ?? ""
         let reason = log.split(separator: "\n").last.map(String.init)
         add("problem", reason ?? "The assistant stopped unexpectedly.")
@@ -170,12 +178,24 @@ final class Engine: ObservableObject {
     private func handle(_ kind: String, _ text: String) {
         switch (kind, text) {
         case ("status", "loading"): status = .loading
-        case ("status", "listening"): status = .listening
-        case ("status", "hearing"): status = .hearing
-        case ("status", "thinking"): status = .thinking
+        case ("status", "listening"):
+            status = .listening
+            pill.hide()
+        case ("status", "hearing"):
+            status = .hearing
+            pill.show(.listening, "Listening…")
+        case ("status", "thinking"):
+            status = .thinking
+            pill.show(.thinking)
+        case ("level", _): pill.heard(Double(text) ?? 0)
         case ("status", _): break
         default:
-            if kind == "claude" { status = .speaking }
+            if kind == "claude" {
+                status = .speaking
+                pill.show(.speaking, text)
+            } else if kind == "you" {
+                pill.show(.thinking, text)
+            }
             add(kind, text)
         }
     }

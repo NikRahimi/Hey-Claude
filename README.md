@@ -4,7 +4,8 @@ Say "Hey Claude" to your Mac and talk to Claude, hands-free. It hears you, answe
 out loud, and can do a few things on your Mac.
 
 This is a personal project, not an official Anthropic app. It runs next to Siri and
-doesn't replace it inside macOS.
+doesn't replace it inside macOS. The Claude name and logo belong to Anthropic, so keep this
+for personal use.
 
 ## Set up
 
@@ -52,6 +53,8 @@ Open them from the menu bar icon.
 - "Hey Claude, remind me to call the dentist" (added to Reminders, without an alert)
 - "Hey Claude, run my Good Night shortcut"
 
+A pill drops in at the top right when it hears its name, and moves with your voice.
+
 You can also say just "Hey Claude", wait for the sound, then talk. After an answer
 you have 6 seconds to follow up without repeating the name.
 
@@ -96,7 +99,7 @@ run any Shortcut you have by name.
 ## Limits
 
 - English only.
-- You can't interrupt it while it's talking; it ignores the microphone then.
+- You can't interrupt it by voice while it's talking. Click the circle on the pill instead.
 - Timers are lost if you quit it, and it can't listen while the Mac is asleep.
 
 ## Remove it

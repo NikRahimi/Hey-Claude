@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from hey_claude import config, mac_tools
-from hey_claude.audio import FRAME, SAMPLE_RATE, Segmenter
+from hey_claude.audio import FRAME, SAMPLE_RATE, Microphone, Segmenter, loudness
 from hey_claude.mac_tools import SCHEMAS, MacTools, ToolError
 from hey_claude.speech import SentenceBuffer, clean_for_speech
 from hey_claude.wake import extract_command
@@ -173,3 +173,44 @@ def test_settings_are_reread_when_saved(monkeypatch, tmp_path):
     file.write_text('{"model": "claude-sonnet-5-6"}')
     os.utime(file, ns=(2 * 10**9, 2 * 10**9))
     assert config.request_options()["fallbacks"] == "default"
+
+
+def test_loudness_follows_the_voice():
+    quiet, normal, loud = (loudness(next(frames(1, x))) for x in (0.0005, 0.03, 0.3))
+    assert quiet == 0 and 0.4 < normal < 0.8 and loud == 1
+
+
+@pytest.mark.parametrize("ours", [True, False])
+def test_wake_phrase_is_spotted_while_still_talking(ours):
+    mic = Microphone(is_muted=lambda: False)
+    for part in ((1, 0.001), (4, 0.1), (1, 0.001)):
+        for frame in frames(*part):
+            mic.frames.put(frame)
+    mic.frames.qsize = lambda: 0  # as if the audio were arriving live
+    heard, levels = [], []
+
+    def spot(audio):
+        heard.append(len(audio) / SAMPLE_RATE)
+        return ours
+
+    assert mic.listen(5, spot, levels.append) is not None
+    assert heard[0] == pytest.approx(1.0, abs=0.05)
+    assert len(heard) == (1 if ours else 3)
+    assert bool(levels) == ours
+
+
+def test_stop_skips_the_rest_of_the_answer(monkeypatch):
+    from hey_claude import speech
+
+    said = []
+    monkeypatch.setattr(speech, "emit", lambda kind, text: said.append(text))
+    speaker = speech.Speaker()
+    speaker.enabled = False
+    speaker.say("One.")
+    speaker.wait()
+    speaker.stop()
+    speaker.say("Two.")
+    speaker.stopped = False
+    speaker.say("Three.")
+    speaker.wait()
+    assert said == ["One.", "Three."]

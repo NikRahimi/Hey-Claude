@@ -8,7 +8,7 @@ _lock = threading.Lock()
 
 
 def emit(kind: str, text: str) -> None:
-    """kind is status, you, claude, action, heard or problem."""
+    """kind is status, level, you, claude, action, heard or problem."""
     with _lock:
         if for_app:
             print(json.dumps({"kind": kind, "text": text}), flush=True)
