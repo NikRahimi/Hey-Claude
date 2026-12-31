@@ -19,6 +19,9 @@ struct Settings: Codable, Equatable {
     var whisper = "base.en"
     var model = "claude-opus-5-6"
     var effort = "low"
+    var tone = "friendly"
+    var name = ""
+    var about = ""
     var webSearch = true
     var shortcuts = true
 

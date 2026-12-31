@@ -37,6 +37,25 @@ cat "$work/events"; tail -3 "$work/errors"
 grep -q '"status", "text": "listening"' "$work/events"
 (( SECONDS < 20 )) && echo ok
 
+echo "== Updating"
+update="$HOME/Applications/Hey Claude.app/Contents/Resources/update.sh"
+git clone -q . "$work/remote"
+git -C "$work/remote" checkout -q -B release
+export HEY_CLAUDE_REPO="file://$work/remote"
+[[ "$(zsh "$update" check)" == current ]] && echo "ok nothing new"
+echo "# test" >> "$work/remote/hey_claude/wake.py"
+git -C "$work/remote" -c user.name=t -c user.email=t@localhost commit -qam "A shiny new thing"
+[[ "$(zsh "$update" check)" == $'available\nA shiny new thing' ]] && echo "ok found it"
+zsh "$update" install
+[[ "$(tail -1 "$home/hey_claude/wake.py")" == "# test" ]]
+[[ "$(zsh "$update" check)" == current ]] && echo "ok installed"
+sleep 2; pgrep -x HeyClaude >/dev/null && echo "ok reopened"
+unset HEY_CLAUDE_REPO
+echo "private repo without a key: $(zsh "$update" check)"
+[[ "$(zsh "$update" key)" == ssh-ed25519* ]] && echo "ok made a key"
+echo "private repo, key not added yet: $(zsh "$update" check)"
+rm "$home/updates/key" "$home/updates/key.pub"
+
 echo "== Spoken wake phrases"
 say_to() { say -o "$work/$1.wav" --data-format=LEI16@16000 "$2"; }
 say_to hey1 "Hey Claude, what's the weather in Boston?"

@@ -19,6 +19,7 @@ enum Page: String, CaseIterable, Identifiable {
 
 struct SettingsView: View {
     @EnvironmentObject var engine: Engine
+    @EnvironmentObject var updater: Updater
     @AppStorage("page") private var page = Page.general
     @AppStorage("tint") private var tint = Tint.clear
     @Namespace private var selection
@@ -68,6 +69,12 @@ struct SettingsView: View {
                     .animation(.snappy, value: engine.status)
             }
             Spacer()
+            if case .available = updater.state {
+                Button("Update") { updater.install() }
+                    .controlSize(.large)
+                    .glassButton()
+                    .transition(.scale.combined(with: .opacity))
+            }
             Button(engine.status.isRunning ? "Pause" : "Start") {
                 engine.status.isRunning ? engine.stop() : engine.start()
             }
@@ -188,6 +195,7 @@ struct GeneralPage: View {
                     .onChange(of: opensAtLogin) { _, wanted in setLogin(wanted) }
             }
         }
+        UpdateCard()
     }
 
     private func setLogin(_ wanted: Bool) {
@@ -202,6 +210,45 @@ struct GeneralPage: View {
         } catch {
             loginProblem = "macOS refused: \(error.localizedDescription)"
             opensAtLogin = SMAppService.mainApp.status == .enabled
+        }
+    }
+}
+
+struct UpdateCard: View {
+    @EnvironmentObject var updater: Updater
+
+    var body: some View {
+        Card(title: "Updates", note: note, delay: 0.15) {
+            switch updater.state {
+            case .available(let changes):
+                ForEach(changes, id: \.self) { Label($0, systemImage: "sparkle") }
+                Button("Update now") { updater.install() }.glassButton(prominent: true)
+            case .needsAccess:
+                HStack {
+                    Button("Copy key and open GitHub") { updater.connect() }
+                        .glassButton(prominent: true)
+                    Button("Check again") { updater.check() }.glassButton()
+                }
+            case .checking, .installing:
+                ProgressView().controlSize(.small)
+            case .current, .failed:
+                Button("Check for updates") { updater.check() }.glassButton()
+            }
+        }
+        .animation(.bouncy, value: updater.state)
+    }
+
+    private var note: String {
+        switch updater.state {
+        case .available: "The app restarts by itself. macOS may ask for the microphone again."
+        case .needsAccess:
+            "Your GitHub repo is private, so connect it once: click the first button, paste into "
+                + "the Key box, leave “Allow write access” off, and add the key. It can only read "
+                + "this one repo."
+        case .checking: "Checking…"
+        case .installing: "Updating. This takes a minute, then the app reopens."
+        case .current: "You have the latest version."
+        case .failed(let reason): reason
         }
     }
 }
@@ -311,6 +358,28 @@ struct ClaudePage: View {
                     Button("Save", action: save).disabled(key.isEmpty).glassButton()
                 }
                 Link("Get a key", destination: URL(string: "https://platform.claude.com/settings/keys")!)
+            }
+        }
+        Card(title: "About you",
+             note: "Claude writes every reply itself, and uses this to make them yours. It's sent "
+                + "with your requests.",
+             delay: 0.03) {
+            Row(label: "Call me") {
+                TextField("Call me", text: $engine.settings.name, prompt: Text("Your name"))
+                    .textFieldStyle(.roundedBorder).frame(width: 260)
+            }
+            Row(label: "Good to know") {
+                TextField("Good to know", text: $engine.settings.about,
+                          prompt: Text("Likes, job, pets, how you talk…"), axis: .vertical)
+                    .lineLimit(1...4).textFieldStyle(.roundedBorder).frame(width: 260)
+            }
+            Row(label: "Tone") {
+                Picker("Tone", selection: $engine.settings.tone) {
+                    Text("Friendly").tag("friendly")
+                    Text("Playful").tag("playful")
+                    Text("Straight to the point").tag("straight")
+                }
+                .fixedSize()
             }
         }
         Card(title: "Thinking", delay: 0.05) {

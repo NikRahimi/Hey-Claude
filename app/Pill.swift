@@ -111,15 +111,13 @@ struct Pill: View {
     @AppStorage("tint") private var tint = Tint.clear
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @Environment(\.colorScheme) private var scheme
-
     private var accent: Color { tint.color ?? .claudeOrange }
     private var shown: Bool { state.phase != .hidden }
 
     var body: some View {
         HStack(spacing: 12) {
             LivingLogo(phase: state.phase, level: state.level)
-                .foregroundStyle(scheme == .dark ? Color.claudeOrange : .white)
+                .foregroundStyle(Color.claudeOrange)
                 .frame(width: 22, height: 22)
             Text(state.text)
                 .font(.system(size: 15, weight: .medium))
@@ -147,6 +145,7 @@ struct Pill: View {
         .scaleEffect(shown || reduceMotion ? 1 : 0.6, anchor: .topTrailing)
         .offset(x: shown || reduceMotion ? 0 : 60, y: shown || reduceMotion ? 0 : -14)
         .opacity(shown ? 1 : 0)
+        .environment(\.colorScheme, .dark)  // white on dark in both modes, like Siri
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .accessibilityElement(children: .combine)
@@ -197,6 +196,7 @@ final class PillPanel {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
+        panel.appearance = NSAppearance(named: .darkAqua)
         panel.hidesOnDeactivate = false
         panel.contentView = NSHostingView(rootView: Pill(state: state, stop: stop))
         watching = state.$phase.removeDuplicates().sink { [weak self] phase in

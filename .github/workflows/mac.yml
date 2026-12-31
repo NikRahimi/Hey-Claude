@@ -1,9 +1,9 @@
 name: Mac
 on:
   push:
-    branches-ignore: [screenshots]
+    branches-ignore: [screenshots, release]
 permissions:
-  contents: write # only to save screenshots on their own branch
+  contents: write # to save screenshots and move the release branch
 concurrency:
   group: mac-${{ github.ref }}
   cancel-in-progress: true
@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -73,6 +75,9 @@ jobs:
           cat "$RUNNER_TEMP/unit.txt" "$RUNNER_TEMP/mac.txt" | tee -a "$RUNNER_TEMP/log.txt"
           exit $failed
         shell: bash
+      - name: Offer this version as an update
+        if: github.ref == 'refs/heads/main'
+        run: git push origin HEAD:refs/heads/release
       - name: Publish log and screenshots
         if: always()
         run: |

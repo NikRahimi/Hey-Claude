@@ -30,6 +30,9 @@ class Settings:
     whisper: str = "base.en"  # local speech-to-text model
     model: str = "claude-opus-5-6"
     effort: str = "low"
+    tone: str = "friendly"  # or "playful" or "straight"
+    name: str = ""  # what to call the user
+    about: str = ""  # anything they want Claude to know
     web_search: bool = True
     shortcuts: bool = True
 

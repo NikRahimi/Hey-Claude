@@ -98,7 +98,11 @@ SCHEMAS = [
         "set_timer",
         "Start a timer that is announced aloud. It is lost if the assistant quits.",
         seconds={"type": "integer", "description": "Length, 1 to 86400"},
-        label={"type": "string", "description": "What it is for, or empty"},
+        message={
+            "type": "string",
+            "description": "What to say aloud when it ends. Write one short, fresh "
+            "sentence that fits what it's for, such as: Pasta's ready, go drain it!",
+        },
     ),
     _tool(
         "add_reminder",
@@ -193,11 +197,12 @@ class MacTools:
             raise ToolError("Use a uri that search_spotify returned")
         return _run(["osascript", "-e", _PLAY_SPOTIFY, uri])
 
-    def set_timer(self, seconds: int, label: str) -> str:
+    def set_timer(self, seconds: int, message: str) -> str:
         if not 1 <= seconds <= 86_400:
             raise ToolError("A timer must be between 1 second and 24 hours")
-        message = f"Your {label} timer is done." if label else "Your timer is done."
-        timer = threading.Timer(seconds, self.announce, [message])
+        timer = threading.Timer(
+            seconds, self.announce, [message.strip() or "Your timer is done."]
+        )
         timer.daemon = True
         timer.start()
         return f"Timer started for {seconds} seconds"

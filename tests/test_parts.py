@@ -90,7 +90,7 @@ def test_every_tool_has_a_method():
     [
         ("open_url", {"url": "file:///etc/passwd"}),
         ("open_url", {"url": "javascript:alert(1)"}),
-        ("set_timer", {"seconds": 0, "label": ""}),
+        ("set_timer", {"seconds": 0, "message": ""}),
         ("set_volume", {"percent": "50"}),
         ("set_volume", {}),
         ("control_media", {"app": "Finder", "action": "play"}),
@@ -120,9 +120,9 @@ def test_timer_announces():
     done = threading.Event()
     heard = []
     MacTools(lambda m: (heard.append(m), done.set()), no_music).run(
-        "set_timer", {"seconds": 1, "label": "pasta"}
+        "set_timer", {"seconds": 1, "message": "Pasta time!"}
     )
-    assert done.wait(5) and heard == ["Your pasta timer is done."]
+    assert done.wait(5) and heard == ["Pasta time!"]
 
 
 def test_plays_only_what_was_found(monkeypatch):

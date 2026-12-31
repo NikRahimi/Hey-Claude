@@ -208,3 +208,18 @@ def test_changed_settings_apply_to_a_fresh_conversation(api, monkeypatch):
     assert names == {"web_search", "list_shortcuts", "run_shortcut"}
     assert after["output_config"] == {"effort": "high"}
     assert len(after["messages"]) == 1
+
+
+def test_replies_are_personal_and_avoid_repeats(api, monkeypatch):
+    mine = config.Settings(name="Sam", about="I bake bread.", tone="playful")
+    monkeypatch.setattr(config, "current", lambda: mine)
+    api.replies = [([text("Morning, Sam!")], "end_turn"), ([text("Two.")], "end_turn")]
+    brain, _ = make_brain(api)
+    brain.ask("hello")
+    brain.last_used -= 10_000
+    brain.ask("hello again")
+    first, second = api.requests
+    assert "Sam" in first["system"] and "I bake bread." in first["system"]
+    assert "playful" in first["system"]
+    assert "your_recent_replies" not in first["messages"][0]["content"]
+    assert "Morning, Sam!" in second["messages"][0]["content"]

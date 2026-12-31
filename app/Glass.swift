@@ -103,7 +103,7 @@ struct Pane: ViewModifier {
     @available(macOS 15, *)
     private var wash: Color {
         let base = Color(nsColor: .windowBackgroundColor)
-        if let color { return base.mix(with: color, by: 0.42) }
+        if let color { return Color.black.mix(with: color, by: 0.38) }
         return tint.color.map { base.mix(with: $0, by: 0.35) } ?? base
     }
 }

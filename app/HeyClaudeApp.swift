@@ -6,7 +6,8 @@ struct HeyClaudeApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuContent(delegate: delegate).environmentObject(delegate.engine)
+            MenuContent(delegate: delegate, updater: delegate.updater)
+                .environmentObject(delegate.engine)
         } label: {
             MenuIcon(engine: delegate.engine)
         }
@@ -24,12 +25,16 @@ struct MenuIcon: View {
 
 struct MenuContent: View {
     let delegate: AppDelegate
+    @ObservedObject var updater: Updater
     @EnvironmentObject var engine: Engine
 
     var body: some View {
         Text(engine.status.title)
         Button(engine.status.isRunning ? "Pause Listening" : "Start Listening") {
             engine.status.isRunning ? engine.stop() : engine.start()
+        }
+        if case .available = updater.state {
+            Button("Update Hey Claude") { updater.install() }
         }
         Divider()
         Button("Settings…") { delegate.showSettings() }.keyboardShortcut(",")
@@ -40,6 +45,7 @@ struct MenuContent: View {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let engine = Engine()
+    let updater = Updater()
     private var window: NSWindow?
     private var pill: PillPanel?
 
@@ -49,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let reason = event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue
         pill = PillPanel(state: engine.pill) { [engine] in engine.stopTalking() }
         engine.start()
+        updater.checkRegularly()
         // Used by the automated screenshots: open with `--args -demo YES`.
         if UserDefaults.standard.bool(forKey: "demo") { Task { await engine.pill.demo() } }
         if reason != keyAELaunchedAsLogInItem || !engine.status.isRunning { showSettings() }
@@ -78,7 +85,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             new.isReleasedWhenClosed = false
             new.delegate = self
             let content = NSHostingView(
-                rootView: SettingsView().ignoresSafeArea().environmentObject(engine))
+                rootView: SettingsView().ignoresSafeArea().environmentObject(engine)
+                    .environmentObject(updater))
             new.contentView = content
             new.setContentSize(content.fittingSize)
             new.center()

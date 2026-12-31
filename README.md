@@ -28,7 +28,13 @@ earlier versions get frosted glass.
    Reminders, macOS asks about that too.
 
 The app is in the Applications folder inside your home folder, and lives in the menu bar.
-To update, download this again and run setup again. Your settings and key are kept.
+
+**Updates:** the app checks twice a day and shows an **Update** button when there is a new
+version. This repo is private, so connect it once under General > Updates: the app makes a
+key that can only read this repo, and you add it on GitHub as a
+[deploy key](https://github.com/NikRahimi/Hey-Claude/settings/keys). Only versions that
+passed the Mac tests are offered (the `release` branch). Your settings and key are kept.
+You can also download this again and run setup again.
 
 **Stop Siri answering too:** turn off Siri, or its voice trigger, in System Settings.
 
@@ -36,9 +42,10 @@ To update, download this again and run setup again. Your settings and key are ke
 
 Open them from the menu bar icon.
 
-- **General:** respond to "Hey Claude" or just "Claude", follow-up time, sound, open at login
+- **General:** respond to "Hey Claude" or just "Claude", follow-up time, sound, open at
+  login, updates
 - **Voice:** voice, speed, and how accurate speech recognition is
-- **Claude:** API key, model, quick or careful answers, what it may do
+- **Claude:** API key, your name and what Claude should know about you, tone, model, quick or careful answers, what it may do
 - **Look:** glass tint, and how clear the glass is
 - **Activity:** what it heard, said and did since it was opened
 

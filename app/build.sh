@@ -10,12 +10,12 @@ trap 'rm -rf "$work"' EXIT
 bundle="$work/Hey Claude.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources" "$output"
 cp Info.plist "$bundle/Contents/Info.plist"
-cp claude-logo.svg "$bundle/Contents/Resources/"
+cp claude-logo.svg update.sh "$bundle/Contents/Resources/"
 
 swiftc -O -swift-version 5 -enable-bare-slash-regex -parse-as-library \
   -target "$(uname -m)-apple-macos14.0" \
   -o "$bundle/Contents/MacOS/HeyClaude" \
-  Settings.swift Engine.swift Glass.swift Pill.swift SettingsView.swift HeyClaudeApp.swift
+  Settings.swift Engine.swift Glass.swift Pill.swift Updater.swift SettingsView.swift HeyClaudeApp.swift
 
 swiftc -o "$work/make_icon" make_icon.swift
 "$work/make_icon" "$work/AppIcon.iconset" claude-logo.svg
