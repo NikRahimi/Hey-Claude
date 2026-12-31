@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import anthropic
 import pytest
 
+from hey_claude import spotify
 from hey_claude.brain import Brain
 from hey_claude.mac_tools import ToolError
 
@@ -28,6 +29,8 @@ def reply(blocks, stop_reason):
                 {"type": "text_delta", "text": block["text"][j : j + 7]}
                 for j in range(0, len(block["text"]), 7)
             ]
+        elif block["type"] == "web_search_tool_result":
+            start, deltas = block, []
         else:
             start = block | {"input": {}}
             deltas = [
@@ -98,7 +101,7 @@ def make_brain(api):
         base_url=f"http://127.0.0.1:{api.server_port}",
         max_retries=0,
     )
-    return Brain(FakeTools(), said.append, client), said
+    return Brain(client, FakeTools(), said.append), said
 
 
 def test_speaks_sentences_and_remembers(api):
@@ -149,3 +152,45 @@ def test_forgets_after_a_long_gap(api):
     brain.last_used -= 10_000
     brain.ask("second")
     assert len(api.requests[1]["messages"]) == 1
+
+
+def search_result(content):
+    return {
+        "type": "web_search_tool_result",
+        "tool_use_id": "srvtoolu_1",
+        "content": content,
+    }
+
+
+def test_spotify_search_returns_playable_uris(api):
+    song, album = "3xKsf9qdS1CyvXSMEid6g8", "3mH6qwIy9crq0I9YQbOuDf"
+
+    def hit(title, path):
+        return {
+            "type": "web_search_result",
+            "title": title,
+            "url": f"https://open.spotify.com/{path}",
+            "encrypted_content": "x",
+            "page_age": None,
+        }
+
+    hits = [
+        hit("Pink + White", f"track/{song}"),
+        hit("Duplicate", f"intl-de/track/{song}?play=true"),
+        hit("Blonde", f"album/{album}"),
+        hit("A podcast", f"show/{album}"),
+    ]
+    api.replies = [([search_result(hits), text("Ignored.")], "end_turn")]
+    brain, _ = make_brain(api)
+    assert spotify.search(brain.client, "pink white") == {
+        f"spotify:track:{song}": "Pink + White",
+        f"spotify:album:{album}": "Blonde",
+    }
+    assert api.requests[0]["tools"][0]["allowed_domains"] == ["open.spotify.com"]
+
+
+def test_spotify_search_error_finds_nothing(api):
+    error = {"type": "web_search_tool_result_error", "error_code": "unavailable"}
+    api.replies = [([search_result(error)], "end_turn")]
+    brain, _ = make_brain(api)
+    assert spotify.search(brain.client, "x") == {}

@@ -10,6 +10,10 @@ from hey_claude.speech import SentenceBuffer, clean_for_speech
 from hey_claude.wake import extract_command
 
 
+def no_music(query):
+    return {}
+
+
 @pytest.mark.parametrize(
     "heard, command",
     [
@@ -92,19 +96,21 @@ def test_every_tool_has_a_method():
         ("control_media", {"app": "Finder", "action": "play"}),
         ("run_shortcut", {"name": "--help"}),
         ("announce", {}),
+        ("search_spotify", {"query": "nothing matches"}),
+        ("play_spotify", {"uri": "spotify:track:madeup"}),
     ],
 )
 def test_bad_tool_calls_are_rejected(monkeypatch, name, args):
     monkeypatch.setattr(mac_tools, "_run", lambda command: "Good Night")
     with pytest.raises(ToolError):
-        MacTools(print).run(name, args)
+        MacTools(print, no_music).run(name, args)
 
 
 def test_values_are_passed_as_arguments(monkeypatch):
     calls = []
     monkeypatch.setattr(mac_tools, "_run", lambda c: calls.append(c) or "")
     nasty = '"} & (do shell script "ls")'
-    MacTools(print).run("add_reminder", {"text": nasty})
+    MacTools(print, no_music).run("add_reminder", {"text": nasty})
     assert calls == [["osascript", "-e", mac_tools._REMINDER, nasty]]
 
 
@@ -113,7 +119,16 @@ def test_timer_announces():
 
     done = threading.Event()
     heard = []
-    MacTools(lambda m: (heard.append(m), done.set())).run(
+    MacTools(lambda m: (heard.append(m), done.set()), no_music).run(
         "set_timer", {"seconds": 1, "label": "pasta"}
     )
     assert done.wait(5) and heard == ["Your pasta timer is done."]
+
+
+def test_plays_only_what_was_found(monkeypatch):
+    calls = []
+    monkeypatch.setattr(mac_tools, "_run", lambda c: calls.append(c) or "Now playing")
+    tools = MacTools(print, lambda query: {"spotify:track:abc": "Pink + White"})
+    assert "Pink + White" in tools.run("search_spotify", {"query": "pink white"})
+    assert tools.run("play_spotify", {"uri": "spotify:track:abc"}) == "Now playing"
+    assert calls[0][-1] == "spotify:track:abc"

@@ -29,8 +29,8 @@ You need a Mac with macOS 14 or later, and Python 3.11 to 3.13
    "./Hey Claude.command"
    ```
 
-5. Allow the microphone when macOS asks. The first time Claude controls Music or
-   Reminders, macOS asks about that too.
+5. Allow the microphone when macOS asks. The first time Claude controls Music, Spotify
+   or Reminders, macOS asks about that too.
 
 **Start at login:** System Settings > General > Login Items > **+**, then choose
 `Hey Claude.command`. A Terminal window stays open while it runs.
@@ -43,12 +43,18 @@ You need a Mac with macOS 14 or later, and Python 3.11 to 3.13
 - "Hey Claude, set a pasta timer for nine minutes"
 - "Hey Claude, open Safari"
 - "Hey Claude, volume to thirty"
+- "Hey Claude, play Pink + White by Frank Ocean on Spotify"
 - "Hey Claude, pause the music"
 - "Hey Claude, remind me to call the dentist" (added to Reminders, without an alert)
 - "Hey Claude, run my Good Night shortcut"
 
 You can also say just "Hey Claude", wait for the sound, then talk. After an answer
 you have 6 seconds to follow up without repeating the name.
+
+**Spotify:** Claude can play songs, albums, artists and public playlists. You need the
+[Spotify desktop app](https://www.spotify.com/download/mac/), signed in. No Spotify
+developer key is needed. A free account may shuffle or play something else, and Claude
+can't see your Liked Songs or private playlists. Finding a song takes one web search.
 
 **HomeKit and anything else:** make a Shortcut for it in the Shortcuts app. Claude can
 run any Shortcut you have by name.

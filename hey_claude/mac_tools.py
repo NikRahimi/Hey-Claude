@@ -14,6 +14,21 @@ _VOLUME = "on run argv\nset volume output volume (item 1 of argv as integer)\nen
 _REMINDER = """on run argv
 tell application "Reminders" to make new reminder with properties {name:(item 1 of argv)}
 end run"""
+_PLAY_SPOTIFY = """on run argv
+set wanted to item 1 of argv
+if application "Spotify" is not running then
+    tell application "Spotify" to launch
+    delay 4
+end if
+tell application "Spotify"
+    play track wanted
+    delay 1.5
+    try
+        return "Now playing: " & (name of current track) & " by " & (artist of current track)
+    end try
+end tell
+return "Started, but Spotify did not say what is playing"
+end run"""
 _MEDIA = {
     (app, action): f'tell application "{app}" to {command}'
     for app in ("Music", "Spotify")
@@ -57,9 +72,27 @@ SCHEMAS = [
     ),
     _tool(
         "control_media",
-        "Control playback in Music or Spotify. Use Music unless told otherwise.",
+        "Pause, resume or skip in Music or Spotify. Use the app that was used last in "
+        "this conversation, otherwise Spotify. For particular music, use search_spotify.",
         app={"type": "string", "enum": ["Music", "Spotify"]},
         action={"type": "string", "enum": ["play", "pause", "next", "previous"]},
+    ),
+    _tool(
+        "search_spotify",
+        "Find a song, album, artist or public playlist on Spotify. Use it before "
+        "play_spotify whenever the user asks for particular music. If they only "
+        "describe a song, work out its title and artist first.",
+        query={
+            "type": "string",
+            "description": "Title, artist and kind, such as: Blonde Frank Ocean album",
+        },
+    ),
+    _tool(
+        "play_spotify",
+        "Play a search_spotify result in the Spotify app. Prefer the original "
+        "recording over covers and remixes. It returns what is now playing; if that "
+        "isn't what was asked for, tell the user.",
+        uri={"type": "string", "description": "A uri from search_spotify"},
     ),
     _tool(
         "set_timer",
@@ -103,8 +136,14 @@ def _run(command: list[str]) -> str:
 
 
 class MacTools:
-    def __init__(self, announce: Callable[[str], None]):
+    def __init__(
+        self,
+        announce: Callable[[str], None],
+        find_music: Callable[[str], dict[str, str]],
+    ):
         self.announce = announce
+        self.find_music = find_music
+        self.music: dict[str, str] = {}  # everything found so far
 
     def run(self, name: str, args: dict) -> str:
         schema = next((s for s in SCHEMAS if s["name"] == name), None)
@@ -140,6 +179,19 @@ class MacTools:
     def control_media(self, app: str, action: str) -> str:
         _run(["osascript", "-e", _MEDIA[app, action]])
         return "Done"
+
+    def search_spotify(self, query: str) -> str:
+        found = self.find_music(query)
+        if not found:
+            raise ToolError("Nothing was found on Spotify")
+        self.music |= found
+        return "\n".join(f"{uri} {title}" for uri, title in found.items())
+
+    def play_spotify(self, uri: str) -> str:
+        # Only play real results, never an ID that Claude half-remembers.
+        if uri not in self.music:
+            raise ToolError("Use a uri that search_spotify returned")
+        return _run(["osascript", "-e", _PLAY_SPOTIFY, uri])
 
     def set_timer(self, seconds: int, label: str) -> str:
         if not 1 <= seconds <= 86_400:

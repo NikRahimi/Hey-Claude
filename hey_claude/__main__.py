@@ -2,8 +2,11 @@
 
 import argparse
 import time
+from functools import partial
 
-from . import config
+import anthropic
+
+from . import config, spotify
 from .brain import Brain
 from .mac_tools import MacTools
 from .speech import Speaker
@@ -91,7 +94,9 @@ def main() -> None:
         if args.listen_test:
             run_voice(speaker, None)
             return
-        brain = Brain(MacTools(announce=speaker.say), speaker.say)
+        client = anthropic.Anthropic(timeout=60.0)
+        tools = MacTools(speaker.say, find_music=partial(spotify.search, client))
+        brain = Brain(client, tools, speaker.say)
         if args.text:
             run_text(brain, speaker)
         else:

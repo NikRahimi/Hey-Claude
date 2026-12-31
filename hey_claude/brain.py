@@ -36,8 +36,13 @@ MAX_STEPS = 12
 
 
 class Brain:
-    def __init__(self, tools: MacTools, say: Callable[[str], None], client=None):
-        self.client = client or anthropic.Anthropic(timeout=60.0)
+    def __init__(
+        self,
+        client: anthropic.Anthropic,
+        tools: MacTools,
+        say: Callable[[str], None],
+    ):
+        self.client = client
         self.tools = tools
         self.say = say
         self.messages: list[dict] = []
