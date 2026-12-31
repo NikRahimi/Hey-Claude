@@ -31,18 +31,18 @@ jobs:
           osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$picture\"" 2>&1 | tee -a "$RUNNER_TEMP/log.txt"
           echo "wallpaper: $picture" >> "$RUNNER_TEMP/log.txt"; sleep 3
           show() { defaults write local.hey-claude page "$1"; defaults write local.hey-claude tint "$2"; }
-          for look in general:clear voice:blue claude:purple look:orange activity:clear; do
+          for look in general:clear voice:blue claude:purple look:claude activity:clear; do
             pkill -x HeyClaude; sleep 1
             show "${look%%:*}" "${look##*:}"
             open "$app"; sleep 3
             screencapture -x "$shots/${look%%:*}.png"
           done
           osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
-          show general purple; sleep 2; screencapture -x "$shots/dark.png"
+          show general clear; sleep 2; screencapture -x "$shots/dark.png"
           osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
           show general clear; sleep 2
           screencapture -x -v -V 13 "$shots/clip.mov" & sleep 2
-          for look in voice:clear claude:clear look:clear look:blue look:purple look:orange general:orange; do
+          for look in voice:clear claude:clear look:clear look:claude look:blue look:purple general:claude; do
             show "${look%%:*}" "${look##*:}"; sleep 1.5
           done
           wait

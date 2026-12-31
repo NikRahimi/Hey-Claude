@@ -1,7 +1,10 @@
-// Draws the app icon: a leaning "!" on orange, with a starburst for its dot. Usage: make_icon <folder.iconset>
+// Draws the app icon: a leaning "!" on Claude orange, with the Claude logo for its dot.
+// Usage: make_icon <folder.iconset> <logo.svg>
+// The Claude name and logo belong to Anthropic. This is for personal use.
 import AppKit
 
 let folder = URL(fileURLWithPath: CommandLine.arguments[1])
+let logo = NSImage(contentsOfFile: CommandLine.arguments[2])!
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
 func draw(_ pixels: Int) throws {
@@ -14,11 +17,15 @@ func draw(_ pixels: Int) throws {
     let tile = NSRect(x: 0, y: 0, width: size, height: size)
         .insetBy(dx: size * 100 / 1024, dy: size * 100 / 1024)
     let shape = NSBezierPath(roundedRect: tile, xRadius: size * 0.18, yRadius: size * 0.18)
-    NSGradient(
-        starting: NSColor(red: 1.00, green: 0.58, blue: 0.24, alpha: 1),
-        ending: NSColor(red: 0.96, green: 0.42, blue: 0.10, alpha: 1))!.draw(in: shape, angle: -90)
+    NSColor(srgbRed: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255, alpha: 1).setFill()
+    shape.fill()
 
-    // Everything below uses a 1 x 1 canvas, leaning a little to the right.
+    // The logo stays upright, at the foot of the leaning stroke.
+    let dot = size * 0.26
+    logo.draw(in: NSRect(x: size * 0.466 - dot / 2, y: size * 0.292 - dot / 2,
+                         width: dot, height: dot))
+
+    // The stroke uses a 1 x 1 canvas, leaning a little to the right.
     let lean = NSAffineTransform()
     lean.scale(by: size)
     lean.translateX(by: 0.5, yBy: 0.5)
@@ -28,25 +35,15 @@ func draw(_ pixels: Int) throws {
     NSColor.white.set()
 
     let stem = NSBezierPath()
-    stem.move(to: NSPoint(x: 0.415, y: 0.765))
-    stem.line(to: NSPoint(x: 0.585, y: 0.765))
-    stem.line(to: NSPoint(x: 0.537, y: 0.475))
-    stem.line(to: NSPoint(x: 0.463, y: 0.475))
+    stem.move(to: NSPoint(x: 0.415, y: 0.785))
+    stem.line(to: NSPoint(x: 0.585, y: 0.785))
+    stem.line(to: NSPoint(x: 0.537, y: 0.500))
+    stem.line(to: NSPoint(x: 0.463, y: 0.500))
     stem.close()
     stem.lineJoinStyle = .round
     stem.lineWidth = 0.06
     stem.fill()
     stem.stroke()
-
-    let burst = NSBezierPath()
-    for petal in 0..<10 {
-        let angle = CGFloat(petal) * .pi / 5 + .pi / 10
-        burst.move(to: NSPoint(x: 0.5, y: 0.295))
-        burst.line(to: NSPoint(x: 0.5 + cos(angle) * 0.094, y: 0.295 + sin(angle) * 0.094))
-    }
-    burst.lineCapStyle = .round
-    burst.lineWidth = 0.034
-    burst.stroke()
     NSGraphicsContext.current?.flushGraphics()
     let png = bitmap.representation(using: .png, properties: [:])!
     for (points, scale) in [(16, 1), (16, 2), (32, 1), (32, 2), (128, 1), (128, 2),

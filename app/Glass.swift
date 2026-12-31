@@ -2,12 +2,13 @@ import SwiftUI
 
 /// The colour washed over the glass. "Clear" leaves it untinted.
 enum Tint: String, CaseIterable, Identifiable {
-    case clear, blue, purple, pink, orange, green, graphite
+    case clear, claude, blue, purple, pink, orange, green, graphite
     var id: String { rawValue }
 
     var color: Color? {
         switch self {
         case .clear: nil
+        case .claude: .claudeOrange
         case .blue: .blue
         case .purple: .purple
         case .pink: .pink
@@ -16,6 +17,10 @@ enum Tint: String, CaseIterable, Identifiable {
         case .graphite: .gray
         }
     }
+}
+
+extension Color {
+    static let claudeOrange = Color(red: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255)
 }
 
 extension View {
@@ -44,7 +49,8 @@ extension View {
     }
 }
 
-/// The window itself: one sheet of glass that the desktop shows through.
+/// The window itself: a sheet of clear glass. The desktop shows through it, and the
+/// frosted panes that hold text float on top.
 struct WindowBackground: View {
     let tint: Color?
     private let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
@@ -52,7 +58,7 @@ struct WindowBackground: View {
     var body: some View {
         #if compiler(>=6.2)
         if #available(macOS 26, *) {
-            Color.clear.glassEffect(.regular.tint(tint?.opacity(0.22)), in: shape)
+            Color.clear.glassEffect(.clear.tint(tint?.opacity(0.18)), in: shape)
         } else {
             frosted
         }
@@ -70,13 +76,40 @@ struct WindowBackground: View {
     }
 }
 
+/// Lets neighbouring panes of glass blend and move as one material.
+struct GlassGroup<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            GlassEffectContainer(spacing: 8) { content }
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}
+
 extension View {
-    /// A quiet panel on top of the window's glass. Stacking more glass here
-    /// would turn it milky and hide the effect.
-    func panel(radius: CGFloat = 20) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(.primary.opacity(0.05), in: shape)
-            .overlay(shape.strokeBorder(.primary.opacity(0.08)))
+    @ViewBuilder
+    func glassButton(prominent: Bool = false) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            if prominent { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
+        } else {
+            plainButton(prominent)
+        }
+        #else
+        plainButton(prominent)
+        #endif
+    }
+
+    @ViewBuilder
+    private func plainButton(_ prominent: Bool) -> some View {
+        if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
     }
 }
 

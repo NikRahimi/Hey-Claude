@@ -21,13 +21,18 @@ struct SettingsView: View {
     @EnvironmentObject var engine: Engine
     @AppStorage("page") private var page = Page.general
     @AppStorage("tint") private var tint = Tint.clear
+    @Namespace private var selection
 
     var body: some View {
-        VStack(spacing: 16) {
-            header
-            tabs
+        VStack(spacing: 12) {
+            GlassGroup {
+                VStack(spacing: 12) {
+                    header
+                    tabs
+                }
+            }
             ScrollView {
-                VStack(spacing: 14) {
+                GlassGroup { VStack(spacing: 12) {
                     switch page {
                     case .general: GeneralPage()
                     case .voice: VoicePage()
@@ -35,18 +40,18 @@ struct SettingsView: View {
                     case .look: LookPage()
                     case .activity: ActivityPage()
                     }
-                }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 24)
+                } }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 18)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .padding(.top, 44)
+        .padding(.top, 40)
         .frame(width: 560, height: 664)
         .background {
             WindowBackground(tint: tint.color).ignoresSafeArea()
         }
-        .tint(tint.color ?? .accentColor)
+        .tint(tint.color ?? .claudeOrange)
     }
 
     private var header: some View {
@@ -55,7 +60,8 @@ struct SettingsView: View {
                 .font(.title2.weight(.semibold))
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: 48, height: 48)
-                .glass(tint.color ?? .accentColor, strength: 0.35, radius: 24)
+                .foregroundStyle(.white)
+                .background(tint.color ?? .claudeOrange, in: .circle)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Hey Claude").font(.title2.weight(.semibold))
@@ -65,10 +71,12 @@ struct SettingsView: View {
             Button(engine.status.isRunning ? "Pause" : "Start") {
                 engine.status.isRunning ? engine.stop() : engine.start()
             }
-            .buttonStyle(.borderedProminent)
+            .glassButton(prominent: true)
             .controlSize(.large)
         }
-        .padding(.horizontal, 24)
+        .padding(14)
+        .glass(tint.color, radius: 26)
+        .padding(.horizontal, 18)
     }
 
     private var tabs: some View {
@@ -83,9 +91,12 @@ struct SettingsView: View {
                         .fixedSize()
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(
-                            page == item ? Color.primary.opacity(0.12) : .clear,
-                            in: .capsule)
+                        .background {
+                            if page == item {
+                                Capsule().fill((tint.color ?? .claudeOrange).opacity(0.32))
+                                    .matchedGeometryEffect(id: "tab", in: selection)
+                            }
+                        }
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
@@ -93,8 +104,8 @@ struct SettingsView: View {
             }
         }
         .padding(4)
-        .glass(tint.color, radius: 22)
-        .padding(.horizontal, 24)
+        .glass(tint.color, radius: 22, interactive: true)
+        .padding(.horizontal, 18)
     }
 }
 
@@ -103,6 +114,7 @@ struct Card<Content: View>: View {
     let title: String
     var note: String?
     @ViewBuilder let content: Content
+    @AppStorage("tint") private var tint = Tint.clear
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -115,7 +127,7 @@ struct Card<Content: View>: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .panel()
+        .glass(tint.color, radius: 24)
     }
 }
 
@@ -208,7 +220,7 @@ struct WakeChoice: View {
             .contentShape(.rect(cornerRadius: 16))
         }
         .buttonStyle(.plain)
-        .glass(selected ? tint.color ?? .accentColor : nil, strength: 0.3, radius: 16,
+        .glass(selected ? tint.color ?? .claudeOrange : nil, strength: 0.45, radius: 16,
                interactive: true)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -238,7 +250,7 @@ struct VoicePage: View {
                 }
                 .fixedSize()
             }
-            Button("Preview", action: preview)
+            Button("Preview", action: preview).glassButton()
         }
         .task {
             voices = await Task.detached { Voice.installed() }.value
@@ -273,21 +285,22 @@ struct ClaudePage: View {
     var body: some View {
         Card(title: "API key", note: problem ?? (engine.hasKey
             ? "Saved in your Mac's Keychain."
-            : "Stored in your Mac's Keychain. API use is billed separately from the Claude app.")) {
+            : "Needed once. It comes from a Claude Console account, which is billed separately from the "
+                + "Claude app. It stays in your Mac's Keychain.")) {
             if engine.hasKey {
                 HStack {
                     Label("Key added", systemImage: "checkmark.circle.fill")
                     Spacer()
-                    Button("Remove", role: .destructive) { engine.removeKey() }
+                    Button("Remove", role: .destructive) { engine.removeKey() }.glassButton()
                 }
             } else {
                 HStack {
                     SecureField("sk-ant-…", text: $key)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit(save)
-                    Button("Save", action: save).disabled(key.isEmpty)
+                    Button("Save", action: save).disabled(key.isEmpty).glassButton()
                 }
-                Link("Get a key", destination: URL(string: "https://platform.claude.com")!)
+                Link("Get a key", destination: URL(string: "https://platform.claude.com/settings/keys")!)
             }
         }
         Card(title: "Thinking") {

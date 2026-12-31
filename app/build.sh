@@ -17,7 +17,7 @@ swiftc -O -swift-version 5 -enable-bare-slash-regex -parse-as-library \
   Settings.swift Engine.swift Glass.swift SettingsView.swift HeyClaudeApp.swift
 
 swiftc -o "$work/make_icon" make_icon.swift
-"$work/make_icon" "$work/AppIcon.iconset"
+"$work/make_icon" "$work/AppIcon.iconset" claude-logo.svg
 iconutil -c icns -o "$bundle/Contents/Resources/AppIcon.icns" "$work/AppIcon.iconset"
 
 codesign --force --sign - "$bundle"
