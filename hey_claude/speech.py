@@ -7,6 +7,7 @@ import subprocess
 import threading
 
 from . import config
+from .events import emit
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
 
@@ -49,14 +50,14 @@ class Speaker:
     def say(self, text: str) -> None:
         text = clean_for_speech(text)
         if text:
-            print(f"Claude: {text}", flush=True)
+            emit("claude", text)
             self.queue.put(text)
 
     def wait(self) -> None:
         self.queue.join()
 
     def chime(self) -> None:
-        if shutil.which("afplay"):
+        if config.current().chime and shutil.which("afplay"):
             subprocess.run(
                 ["afplay", "/System/Library/Sounds/Tink.aiff"], check=False
             )
@@ -67,8 +68,11 @@ class Speaker:
             try:
                 if self.enabled:
                     command = ["say"]
-                    if config.VOICE:
-                        command += ["-v", config.VOICE]
+                    settings = config.current()
+                    if settings.voice:
+                        command += ["-v", settings.voice]
+                    if settings.rate:
+                        command += ["-r", str(round(settings.rate))]
                     # Text goes through stdin so it can't be read as an option.
                     subprocess.run(command, input=text, text=True, check=False)
             finally:

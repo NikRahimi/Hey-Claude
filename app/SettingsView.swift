@@ -1,0 +1,396 @@
+import ServiceManagement
+import SwiftUI
+
+enum Page: String, CaseIterable, Identifiable {
+    case general, voice, claude, look, activity
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .voice: "speaker.wave.2"
+        case .claude: "sparkles"
+        case .look: "paintpalette"
+        case .activity: "text.bubble"
+        }
+    }
+}
+
+struct SettingsView: View {
+    @EnvironmentObject var engine: Engine
+    @AppStorage("page") private var page = Page.general
+    @AppStorage("tint") private var tint = Tint.clear
+
+    var body: some View {
+        VStack(spacing: 16) {
+            header
+            tabs
+            ScrollView {
+                VStack(spacing: 14) {
+                    switch page {
+                    case .general: GeneralPage()
+                    case .voice: VoicePage()
+                    case .claude: ClaudePage()
+                    case .look: LookPage()
+                    case .activity: ActivityPage()
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .padding(.top, 44)
+        .frame(width: 560, height: 620)
+        .background {
+            ZStack {
+                WindowGlass()
+                (tint.color ?? .clear).opacity(0.10)
+            }
+            .ignoresSafeArea()
+        }
+        .tint(tint.color ?? .accentColor)
+    }
+
+    private var header: some View {
+        HStack(spacing: 14) {
+            Image(systemName: engine.status.symbol)
+                .font(.title2.weight(.semibold))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 48, height: 48)
+                .glass(tint.color ?? .accentColor, strength: 0.35, radius: 24)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Hey Claude").font(.title2.weight(.semibold))
+                Text(engine.status.title).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(engine.status.isRunning ? "Pause" : "Start") {
+                engine.status.isRunning ? engine.stop() : engine.start()
+            }
+            .controlSize(.large)
+        }
+        .padding(.horizontal, 24)
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 4) {
+            ForEach(Page.allCases) { item in
+                Button {
+                    withAnimation(.snappy) { page = item }
+                } label: {
+                    Label(item.title, systemImage: item.symbol)
+                        .font(.callout.weight(.medium))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(
+                            page == item ? Color.primary.opacity(0.12) : .clear,
+                            in: .capsule)
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(page == item ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .glass(tint.color, radius: 22)
+        .padding(.horizontal, 24)
+    }
+}
+
+/// A titled glass panel holding a few settings.
+struct Card<Content: View>: View {
+    let title: String
+    var note: String?
+    @ViewBuilder let content: Content
+    @AppStorage("tint") private var tint = Tint.clear
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.headline)
+            content
+            if let note {
+                Text(note).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glass(tint.color)
+    }
+}
+
+/// A label on the left and a control on the right.
+struct Row<Control: View>: View {
+    let label: String
+    @ViewBuilder let control: Control
+
+    var body: some View {
+        HStack {
+            Text(label)
+            Spacer(minLength: 16)
+            control.labelsHidden()
+        }
+    }
+}
+
+struct GeneralPage: View {
+    @EnvironmentObject var engine: Engine
+    @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var loginProblem: String?
+
+    var body: some View {
+        Card(title: "Respond to",
+             note: engine.settings.wake == "claude"
+                ? "Also answers to “Hey Claude”. It may wake by accident when someone mentions Claude."
+                : "The safest choice if people around you talk about Claude.") {
+            HStack(spacing: 12) {
+                WakeChoice(phrase: "Hey Claude", value: "hey_claude")
+                WakeChoice(phrase: "Claude", value: "claude")
+            }
+        }
+        Card(title: "Conversation",
+             note: "While it waits for a follow-up, anything said nearby is sent to Claude.") {
+            Row(label: "Wait for a follow-up") {
+                Picker("Wait for a follow-up", selection: $engine.settings.followUp) {
+                    Text("Off").tag(0.0)
+                    Text("4 seconds").tag(4.0)
+                    Text("6 seconds").tag(6.0)
+                    Text("10 seconds").tag(10.0)
+                }
+                .fixedSize()
+            }
+            Row(label: "Play a sound when it hears its name") {
+                Toggle("Play a sound", isOn: $engine.settings.chime).toggleStyle(.switch)
+            }
+        }
+        Card(title: "Startup", note: loginProblem) {
+            Row(label: "Open at login") {
+                Toggle("Open at login", isOn: $opensAtLogin).toggleStyle(.switch)
+                    .onChange(of: opensAtLogin) { _, wanted in setLogin(wanted) }
+            }
+        }
+    }
+
+    private func setLogin(_ wanted: Bool) {
+        guard wanted != (SMAppService.mainApp.status == .enabled) else { return }
+        do {
+            if wanted {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            loginProblem = nil
+        } catch {
+            loginProblem = "macOS refused: \(error.localizedDescription)"
+            opensAtLogin = SMAppService.mainApp.status == .enabled
+        }
+    }
+}
+
+struct WakeChoice: View {
+    let phrase: String
+    let value: String
+    @EnvironmentObject var engine: Engine
+    @AppStorage("tint") private var tint = Tint.clear
+
+    var body: some View {
+        let selected = engine.settings.wake == value
+        Button {
+            withAnimation(.snappy) { engine.settings.wake = value }
+        } label: {
+            HStack {
+                Text("“\(phrase)”").font(.title3.weight(.semibold))
+                Spacer()
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+            }
+            .padding(16)
+            .contentShape(.rect(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .glass(selected ? tint.color ?? .accentColor : nil, strength: 0.3, radius: 16,
+               interactive: true)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+struct VoicePage: View {
+    @EnvironmentObject var engine: Engine
+    @State private var voices: [Voice] = []
+
+    var body: some View {
+        Card(title: "Claude's voice",
+             note: "For more natural voices, open System Settings > Accessibility > Spoken Content, "
+                + "then System Voice > Manage Voices, and download a Premium one.") {
+            Row(label: "Voice") {
+                Picker("Voice", selection: $engine.settings.voice) {
+                    Text("Mac default").tag("")
+                    ForEach(voices) { Text("\($0.name) (\($0.language))").tag($0.name) }
+                }
+                .frame(maxWidth: 260)
+            }
+            Row(label: "Speed") {
+                Picker("Speed", selection: $engine.settings.rate) {
+                    Text("Normal").tag(0.0)
+                    Text("Slow").tag(140.0)
+                    Text("Fast").tag(215.0)
+                    Text("Very fast").tag(260.0)
+                }
+                .fixedSize()
+            }
+            Button("Preview", action: preview)
+        }
+        .task {
+            voices = await Task.detached { Voice.installed() }.value
+        }
+        Card(title: "Hearing you",
+             note: "Changing this downloads a new speech model once. It all runs on your Mac.") {
+            Row(label: "Speech recognition") {
+                Picker("Speech recognition", selection: $engine.settings.whisper) {
+                    Text("Fastest").tag("tiny.en")
+                    Text("Balanced").tag("base.en")
+                    Text("Most accurate").tag("small.en")
+                }
+                .fixedSize()
+            }
+        }
+    }
+
+    private func preview() {
+        var arguments = [String]()
+        if !engine.settings.voice.isEmpty { arguments += ["-v", engine.settings.voice] }
+        if engine.settings.rate > 0 { arguments += ["-r", String(Int(engine.settings.rate))] }
+        arguments.append("Hello, this is how I will sound.")
+        Task.detached { [arguments] in runTool("/usr/bin/say", arguments) }
+    }
+}
+
+struct ClaudePage: View {
+    @EnvironmentObject var engine: Engine
+    @State private var key = ""
+    @State private var problem: String?
+
+    var body: some View {
+        Card(title: "API key", note: problem ?? (engine.hasKey
+            ? "Saved in your Mac's Keychain."
+            : "Stored in your Mac's Keychain. API use is billed separately from the Claude app.")) {
+            if engine.hasKey {
+                HStack {
+                    Label("Key added", systemImage: "checkmark.circle.fill")
+                    Spacer()
+                    Button("Remove", role: .destructive) { engine.removeKey() }
+                }
+            } else {
+                HStack {
+                    SecureField("sk-ant-…", text: $key)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit(save)
+                    Button("Save", action: save).disabled(key.isEmpty)
+                }
+                Link("Get a key", destination: URL(string: "https://platform.claude.com")!)
+            }
+        }
+        Card(title: "Thinking") {
+            Row(label: "Model") {
+                Picker("Model", selection: $engine.settings.model) {
+                    Text("Opus 5.6 (smartest)").tag("claude-opus-5-6")
+                    Text("Sonnet 5.6").tag("claude-sonnet-5-6")
+                    Text("Haiku 5.5 (cheapest)").tag("claude-haiku-5-5")
+                }
+                .fixedSize()
+            }
+            Row(label: "Answers") {
+                Picker("Answers", selection: $engine.settings.effort) {
+                    Text("Quick").tag("low")
+                    Text("Balanced").tag("medium")
+                    Text("Careful").tag("high")
+                }
+                .fixedSize()
+            }
+        }
+        Card(title: "Claude may",
+             note: "Finding music on Spotify always uses a web search.") {
+            Row(label: "Search the web") {
+                Toggle("Search the web", isOn: $engine.settings.webSearch).toggleStyle(.switch)
+            }
+            Row(label: "Run my Shortcuts") {
+                Toggle("Run my Shortcuts", isOn: $engine.settings.shortcuts).toggleStyle(.switch)
+            }
+        }
+    }
+
+    private func save() {
+        let entered = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !APIKey.isValid(entered) {
+            problem = "That doesn't look like an API key. It should start with sk-ant-."
+        } else if engine.saveKey(entered) {
+            key = ""
+            problem = nil
+        } else {
+            problem = "The Keychain didn't accept the key. Unlock it and try again."
+        }
+    }
+}
+
+struct LookPage: View {
+    @AppStorage("tint") private var tint = Tint.clear
+
+    var body: some View {
+        Card(title: "Glass tint",
+             note: "Light and dark follow your Mac. On macOS 26 and later this is Apple's "
+                + "Liquid Glass; earlier versions get frosted glass.") {
+            HStack(spacing: 10) {
+                ForEach(Tint.allCases) { choice in
+                    Button {
+                        withAnimation(.snappy) { tint = choice }
+                    } label: {
+                        VStack(spacing: 6) {
+                            Circle()
+                                .fill((choice.color ?? .white).opacity(choice == .clear ? 0.15 : 0.75))
+                                .overlay(Circle().strokeBorder(.white.opacity(0.4)))
+                                .overlay {
+                                    if tint == choice { Image(systemName: "checkmark").bold() }
+                                }
+                                .frame(width: 34, height: 34)
+                            Text(choice.rawValue.capitalized).font(.caption)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(tint == choice ? .isSelected : [])
+                }
+            }
+        }
+    }
+}
+
+struct ActivityPage: View {
+    @EnvironmentObject var engine: Engine
+
+    var body: some View {
+        Card(title: "Recent activity", note: "Kept only until you quit.") {
+            if engine.entries.isEmpty {
+                Text("Nothing yet. Say “\(engine.settings.wake == "claude" ? "Claude" : "Hey Claude")” to begin.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(engine.entries.suffix(60).reversed()) { entry in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(name(entry.kind)).font(.callout.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 64, alignment: .leading)
+                    Text(entry.text).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private func name(_ kind: String) -> String {
+        ["you": "You", "claude": "Claude", "action": "Did", "problem": "Problem"][kind] ?? kind
+    }
+}

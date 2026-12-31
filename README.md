@@ -8,34 +8,38 @@ doesn't replace it inside macOS.
 
 ## Set up
 
-You need a Mac with macOS 14 or later, and Python 3.11 to 3.13
-([python.org](https://www.python.org/downloads/macos/)).
+You need a Mac with macOS 14 or later. The Liquid Glass look needs macOS 26 or later;
+earlier versions get frosted glass.
 
-1. Copy this folder to your Mac and open Terminal in it.
-2. Run setup:
-
-   ```sh
-   chmod +x *.command && ./setup.command
-   ```
-
-3. Sign in to the Claude API. Either one works:
-   - `ant auth login`, a browser sign-in with no key to manage. Get the
-     [ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart) first.
-   - Paste an API key from [platform.claude.com](https://platform.claude.com) when
-     setup asks. It goes into your Keychain.
-4. Start it:
+1. Install Python 3.13 from [python.org](https://www.python.org/downloads/macos/) if you
+   don't have Python 3.11 to 3.13.
+2. Open Terminal in this folder and run setup. If it asks to install Apple's command line
+   tools, let it, then run it again.
 
    ```sh
-   "./Hey Claude.command"
+   chmod +x setup.command && ./setup.command
    ```
 
-5. Allow the microphone when macOS asks. The first time Claude controls Music, Spotify
-   or Reminders, macOS asks about that too.
+3. The app opens. On the **Claude** tab, paste an API key from
+   [platform.claude.com](https://platform.claude.com). It goes into your Keychain. If you
+   already use `ant auth login`, you don't need a key.
+4. Allow the microphone when macOS asks. The first time Claude controls Music, Spotify or
+   Reminders, macOS asks about that too.
 
-**Start at login:** System Settings > General > Login Items > **+**, then choose
-`Hey Claude.command`. A Terminal window stays open while it runs.
+The app is in the Applications folder inside your home folder, and lives in the menu bar.
+To update, download this again and run setup again. Your settings and key are kept.
 
 **Stop Siri answering too:** turn off Siri, or its voice trigger, in System Settings.
+
+## Settings
+
+Open them from the menu bar icon.
+
+- **General:** respond to "Hey Claude" or just "Claude", follow-up time, sound, open at login
+- **Voice:** voice, speed, and how accurate speech recognition is
+- **Claude:** API key, model, quick or careful answers, what it may do
+- **Look:** glass tint
+- **Activity:** what it heard, said and did since it was opened
 
 ## What to say
 
@@ -63,39 +67,31 @@ run any Shortcut you have by name.
 
 - Speech is turned into text on your Mac. Audio is never uploaded or saved.
 - Only what you say after "Hey Claude", and follow-ups, goes to the Claude API as text.
-  During the follow-up window that includes anyone else talking nearby. Set
-  `HEY_CLAUDE_FOLLOW_UP=0` to turn the window off.
+  During the follow-up window that includes anyone else talking nearby. You can turn it off in
+  settings.
+- With "Claude" as the wake phrase, it is more likely to wake by accident and send what
+  was said.
 - API use is billed to your Claude Console account, separately from normal use of the
   Claude app. Web searches cost extra. Set a spend limit in the Console.
 - Claude Opus 5.6 needs 30-day data retention on the API.
 - Claude can only use the tools in `hey_claude/mac_tools.py`. It has no shell or file
   access, but it can run your Shortcuts, so mind what those do.
 
-## Settings
-
-Set these as environment variables, for example in `~/.zshrc`.
-
-| Variable | Default | What it does |
-|---|---|---|
-| `HEY_CLAUDE_MODEL` | `claude-opus-5-6` | Claude model. `claude-haiku-5-5` is much cheaper. |
-| `HEY_CLAUDE_EFFORT` | `low` | `medium` or `high` thinks longer |
-| `HEY_CLAUDE_VOICE` | system voice | A name from `say -v '?'` |
-| `HEY_CLAUDE_WHISPER` | `base.en` | `tiny.en` is faster, `small.en` more accurate |
-| `HEY_CLAUDE_FOLLOW_UP` | `6` | Follow-up window in seconds; `0` is off |
-| `HEY_CLAUDE_FORGET_AFTER` | `600` | Seconds of quiet before a new conversation |
-
-For a nicer voice, download a Premium one in System Settings > Accessibility >
-Spoken Content > System Voice > Manage Voices.
-
 ## Troubleshooting
 
-- **It doesn't wake up.** Run `"./Hey Claude.command" --listen-test`. It prints what it
-  hears without contacting Claude. If "Claude" keeps coming out as another word, add
-  that word to `_NAME` in `hey_claude/wake.py`.
-- **It hears nothing.** Allow Terminal in System Settings > Privacy & Security >
-  Microphone, then reopen Terminal.
-- **It wakes up by mistake.** Remove words such as `cloud` from `_NAME`.
-- **Test without a microphone:** `"./Hey Claude.command" --text`
+- **It doesn't wake up.** See what it hears, without contacting Claude. Pause the app first.
+
+  ```sh
+  cd ~/Library/Application\ Support/Hey\ Claude && venv/bin/python -m hey_claude --listen-test
+  ```
+
+  If "Claude" keeps coming out as another word, add that word in `hey_claude/wake.py` and
+  run setup again.
+- **It hears nothing.** Allow Hey Claude in System Settings > Privacy & Security >
+  Microphone. After an update you may need to allow it again.
+- **"Something went wrong".** The Activity tab has the reason. Details are in
+  `~/Library/Application Support/Hey Claude/engine.log`.
+- **Test by typing:** use the command above with `--text`.
 
 ## Limits
 
@@ -103,8 +99,16 @@ Spoken Content > System Voice > Manage Voices.
 - You can't interrupt it while it's talking; it ignores the microphone then.
 - Timers are lost if you quit it, and it can't listen while the Mac is asleep.
 
+## Remove it
+
+Quit it, then delete the app, `~/Library/Application Support/Hey Claude`, and the
+`hey-claude` item in Keychain Access.
+
 ## Tests
 
+GitHub also builds and tests every push on a Mac (`.github/workflows/mac.yml`).
+
 ```sh
-.venv/bin/python -m pip install pytest && .venv/bin/python -m pytest
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
+.venv/bin/python -m pytest
 ```

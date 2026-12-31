@@ -1,0 +1,110 @@
+import Foundation
+
+/// Where the assistant's Python side and its settings live.
+enum Paths {
+    static let home = FileManager.default.homeDirectoryForCurrentUser
+        .appending(path: "Library/Application Support/Hey Claude")
+    static let settings = home.appending(path: "settings.json")
+    static let python = home.appending(path: "venv/bin/python")
+    static let log = home.appending(path: "engine.log")
+}
+
+/// Matches `Settings` in hey_claude/config.py, which reads the saved file.
+struct Settings: Codable, Equatable {
+    var wake = "hey_claude"
+    var followUp = 6.0
+    var chime = true
+    var voice = ""
+    var rate = 0.0
+    var whisper = "base.en"
+    var model = "claude-opus-5-6"
+    var effort = "low"
+    var webSearch = true
+    var shortcuts = true
+
+    static func load() -> Settings {
+        guard let data = try? Data(contentsOf: Paths.settings),
+              let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let base = try? encoder.encode(Settings()),
+              var merged = try? JSONSerialization.jsonObject(with: base) as? [String: Any]
+        else { return Settings() }
+        // Start from the defaults, so settings added later don't reset the rest.
+        merged.merge(saved) { _, new in new }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let whole = try? JSONSerialization.data(withJSONObject: merged),
+              let settings = try? decoder.decode(Settings.self, from: whole)
+        else { return Settings() }
+        return settings
+    }
+
+    func save() throws {
+        try FileManager.default.createDirectory(
+            at: Paths.home, withIntermediateDirectories: true)
+        try Self.encoder.encode(self).write(to: Paths.settings, options: .atomic)
+    }
+
+    private static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }()
+}
+
+/// Runs a command-line tool and returns its output, or nil if it failed.
+@discardableResult
+func runTool(_ path: String, _ arguments: [String], input: String? = nil) -> String? {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: path)
+    process.arguments = arguments
+    let output = Pipe(), stdin = Pipe()
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    process.standardInput = stdin
+    guard (try? process.run()) != nil else { return nil }
+    if let input { try? stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8)) }
+    try? stdin.fileHandleForWriting.close()
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    return process.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
+}
+
+/// The API key, kept in the Keychain. It goes through Apple's `security` tool,
+/// which the Python side also uses, so that macOS doesn't ask about each app.
+enum APIKey {
+    static var exists: Bool {
+        runTool("/usr/bin/security", ["find-generic-password", "-s", "hey-claude"]) != nil
+    }
+
+    static func isValid(_ key: String) -> Bool {
+        key.wholeMatch(of: /sk-ant-[A-Za-z0-9_\-]{20,}/) != nil
+    }
+
+    static func save(_ key: String) -> Bool {
+        guard isValid(key) else { return false }
+        // Sent as input, not as an argument that other programs could see.
+        runTool("/usr/bin/security", ["-i"],
+                input: "add-generic-password -U -a hey-claude -s hey-claude -w \(key)\n")
+        return exists
+    }
+
+    static func remove() {
+        runTool("/usr/bin/security", ["delete-generic-password", "-s", "hey-claude"])
+    }
+}
+
+struct Voice: Identifiable, Hashable {
+    let name: String
+    let language: String
+    var id: String { name }
+
+    /// English voices installed on this Mac.
+    static func installed() -> [Voice] {
+        let list = runTool("/usr/bin/say", ["-v", "?"]) ?? ""
+        return list.split(separator: "\n").compactMap { line in
+            guard let match = line.firstMatch(of: /^(.+?)\s+(en[_-]\w+)\s+#/) else { return nil }
+            return Voice(name: String(match.1), language: String(match.2))
+        }
+    }
+}

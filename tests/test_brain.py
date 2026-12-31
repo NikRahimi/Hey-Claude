@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import anthropic
 import pytest
 
-from hey_claude import spotify
+from hey_claude import config, spotify
 from hey_claude.brain import Brain
 from hey_claude.mac_tools import ToolError
 
@@ -194,3 +194,17 @@ def test_spotify_search_error_finds_nothing(api):
     api.replies = [([search_result(error)], "end_turn")]
     brain, _ = make_brain(api)
     assert spotify.search(brain.client, "x") == {}
+
+
+def test_changed_settings_apply_to_a_fresh_conversation(api, monkeypatch):
+    api.replies = [([text("One.")], "end_turn"), ([text("Two.")], "end_turn")]
+    brain, _ = make_brain(api)
+    brain.ask("first")
+    changed = config.Settings(web_search=False, shortcuts=False, effort="high")
+    monkeypatch.setattr(config, "current", lambda: changed)
+    brain.ask("second")
+    before, after = api.requests
+    names = {t["name"] for t in before["tools"]} - {t["name"] for t in after["tools"]}
+    assert names == {"web_search", "list_shortcuts", "run_shortcut"}
+    assert after["output_config"] == {"effort": "high"}
+    assert len(after["messages"]) == 1

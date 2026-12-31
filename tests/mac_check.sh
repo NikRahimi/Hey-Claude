@@ -1,0 +1,61 @@
+#!/bin/zsh
+# Checks the parts that only work on a Mac. Run setup.command first.
+set -e
+cd "$(dirname "$0")/.."
+home="$HOME/Library/Application Support/Hey Claude"
+python="$home/venv/bin/python"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+echo "== Scripts for other apps compile"
+"$python" - "$work" <<'PY'
+import subprocess, sys
+from hey_claude import mac_tools as m
+scripts = {"volume": m._VOLUME, "reminder": m._REMINDER, "music": m._MEDIA["Music", "next"]}
+for name, script in scripts.items():
+    subprocess.run(["osacompile", "-o", f"{sys.argv[1]}/{name}.scpt", "-e", script], check=True)
+    print("ok", name)
+tools = m.MacTools(print, lambda q: {})
+print(tools.run("set_volume", {"percent": 30}))
+print(tools.run("list_shortcuts", {})[:80])
+PY
+
+echo "== Key goes into the Keychain and back"
+fake="sk-ant-test-0000000000000000000000"
+if security find-generic-password -s hey-claude >/dev/null 2>&1; then
+  echo "skipped: a key is already saved"
+else
+  echo "add-generic-password -U -a hey-claude -s hey-claude -w $fake" | security -i
+  "$python" -c "from hey_claude.config import keychain_key; assert keychain_key() == '$fake'; print('ok')"
+  security delete-generic-password -s hey-claude >/dev/null
+fi
+
+echo "== Spoken wake phrases"
+say_to() { say -o "$work/$1.wav" --data-format=LEI16@16000 "$2"; }
+say_to hey1 "Hey Claude, what's the weather in Boston?"
+say_to name1 "Claude, open Safari"
+say_to name2 "Claude, set a timer for nine minutes"
+say_to none1 "I put the files in the cloud yesterday"
+say_to none2 "Hey Siri, what time is it?"
+"$python" - "$work" <<'PY'
+import sys, wave
+from pathlib import Path
+import numpy as np
+from hey_claude.audio import FRAME, Segmenter
+from hey_claude.transcribe import Transcriber
+from hey_claude.wake import extract_command
+hear, wrong = Transcriber(), 0
+for path in sorted(Path(sys.argv[1]).glob("*.wav")):
+    with wave.open(str(path)) as file:
+        sound = np.frombuffer(file.readframes(file.getnframes()), np.int16) / 32768
+    sound = np.concatenate([np.zeros(16000), sound * 0.5, np.zeros(24000)]).astype(np.float32)
+    segmenter = Segmenter()
+    said = [hear(u) for i in range(0, len(sound) - FRAME, FRAME)
+            if (u := segmenter.push(sound[i:i + FRAME])) is not None]
+    for wake in ("hey_claude", "claude"):
+        woke = any(extract_command(s, wake) is not None for s in said)
+        expected = path.stem.startswith("hey") or (path.stem.startswith("name") and wake == "claude")
+        wrong += woke != expected
+        print("ok " if woke == expected else "BAD", wake, said)
+sys.exit(wrong > 0)
+PY

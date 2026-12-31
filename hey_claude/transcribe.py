@@ -6,10 +6,11 @@ from . import config
 
 
 class Transcriber:
-    def __init__(self, model: str = config.WHISPER_MODEL):
+    def __init__(self):
         from faster_whisper import WhisperModel
 
-        self.model = WhisperModel(model, device="cpu", compute_type="int8")
+        self.name = config.current().whisper
+        self.model = WhisperModel(self.name, device="cpu", compute_type="int8")
 
     def __call__(self, audio: np.ndarray) -> str:
         segments, _ = self.model.transcribe(

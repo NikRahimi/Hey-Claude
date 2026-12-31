@@ -25,7 +25,7 @@ def link_to_uri(link: str) -> str | None:
 def search(client: anthropic.Anthropic, query: str) -> dict[str, str]:
     """Return titles of matching music, keyed by Spotify URI, best first."""
     with client.beta.messages.stream(
-        model=config.MODEL,
+        **config.request_options(),
         max_tokens=16_000,
         system="Search the web once, using the user's message as the query.",
         messages=[{"role": "user", "content": query}],
@@ -39,8 +39,6 @@ def search(client: anthropic.Anthropic, query: str) -> dict[str, str]:
                 "allowed_callers": ["direct"],
             }
         ],
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
     ) as stream:
         for event in stream:
             if (

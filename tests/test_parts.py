@@ -3,7 +3,7 @@ import sys
 import numpy as np
 import pytest
 
-from hey_claude import mac_tools
+from hey_claude import config, mac_tools
 from hey_claude.audio import FRAME, SAMPLE_RATE, Segmenter
 from hey_claude.mac_tools import SCHEMAS, MacTools, ToolError
 from hey_claude.speech import SentenceBuffer, clean_for_speech
@@ -132,3 +132,44 @@ def test_plays_only_what_was_found(monkeypatch):
     assert "Pink + White" in tools.run("search_spotify", {"query": "pink white"})
     assert tools.run("play_spotify", {"uri": "spotify:track:abc"}) == "Now playing"
     assert calls[0][-1] == "spotify:track:abc"
+
+
+@pytest.mark.parametrize(
+    "heard, command",
+    [
+        ("Claude, what time is it?", "what time is it?"),
+        ("Claude open Safari", "open Safari"),
+        ("Cloud, open Safari", "open Safari"),
+        ("Claude.", ""),
+        ("Right. Claude, pause", "pause"),
+        ("Hey Claude, pause", "pause"),
+        ("I asked Claude about it", None),
+        ("Cloud storage is full", None),
+        ("Claude Monet painted lilies", None),
+        ("Claude's answer was good", None),
+    ],
+)
+def test_name_alone_as_wake_phrase(heard, command):
+    assert extract_command(heard, "claude") == command
+
+
+def test_settings_ignore_bad_values():
+    parsed = config.parse(
+        '{"wake": "claude", "follow_up": 0, "chime": "yes", "voice": 5, "new": 1}'
+    )
+    assert parsed == config.Settings(wake="claude", follow_up=0.0)
+    assert config.parse("not json") == config.parse("[]") == config.Settings()
+
+
+def test_settings_are_reread_when_saved(monkeypatch, tmp_path):
+    import os
+
+    file = tmp_path / "settings.json"
+    monkeypatch.setattr(config, "SETTINGS_FILE", file)
+    assert config.current() == config.Settings()
+    file.write_text('{"model": "claude-haiku-5-5"}')
+    os.utime(file, ns=(10**9, 10**9))
+    assert config.request_options() == {"model": "claude-haiku-5-5"}
+    file.write_text('{"model": "claude-sonnet-5-6"}')
+    os.utime(file, ns=(2 * 10**9, 2 * 10**9))
+    assert config.request_options()["fallbacks"] == "default"

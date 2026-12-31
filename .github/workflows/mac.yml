@@ -1,0 +1,47 @@
+name: Mac
+on:
+  push:
+    branches-ignore: [screenshots]
+permissions:
+  contents: write # only to save screenshots on their own branch
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install with the real setup script
+        run: ./setup.command 2>&1 | tee "$RUNNER_TEMP/log.txt"
+        shell: bash
+      - name: Unit tests
+        run: |
+          python="$HOME/Library/Application Support/Hey Claude/venv/bin/python"
+          "$python" -m pip install -q pytest
+          "$python" -m pytest -q 2>&1 | tee -a "$RUNNER_TEMP/log.txt"
+        shell: bash
+      - name: Mac checks
+        run: (cd "$HOME/Library/Application Support/Hey Claude" && PYTHONPATH="$PWD" zsh "$GITHUB_WORKSPACE/tests/mac_check.sh") 2>&1 | tee -a "$RUNNER_TEMP/log.txt"
+        shell: bash
+      - name: Screenshots
+        if: always()
+        run: |
+          shots="$RUNNER_TEMP/shots"; mkdir -p "$shots"
+          for look in general:clear voice:blue claude:purple look:orange activity:clear; do
+            pkill -x HeyClaude || true; sleep 1
+            defaults write local.hey-claude page "${look%%:*}"
+            defaults write local.hey-claude tint "${look##*:}"
+            open "$HOME/Applications/Hey Claude.app"; sleep 4
+            screencapture -x "$shots/${look%%:*}.png" || true
+          done
+          pgrep -lx HeyClaude | tee -a "$RUNNER_TEMP/log.txt" || echo "APP NOT RUNNING" >> "$RUNNER_TEMP/log.txt"
+          cp "$RUNNER_TEMP/log.txt" "$shots/" || true
+          cd "$shots" && git init -q -b screenshots && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Screenshots for $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" screenshots
+        shell: bash

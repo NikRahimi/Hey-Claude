@@ -1,10 +1,17 @@
 #!/bin/zsh
-# One-time setup. Double-click it, or run: ./setup.command
+# Installs Hey Claude, or updates it. Run: ./setup.command
 set -e
 cd "$(dirname "$0")"
 
 if [[ "$(uname)" != "Darwin" ]]; then
   echo "Hey Claude needs a Mac."
+  exit 1
+fi
+
+if ! xcode-select -p >/dev/null 2>&1; then
+  echo "Apple's free command line tools are needed to build the app."
+  echo "Click Install in the window that opens. When it finishes, run this again."
+  xcode-select --install || true
   exit 1
 fi
 
@@ -22,18 +29,19 @@ if [[ -z "$python" ]]; then
   exit 1
 fi
 
-echo "Installing (this takes a minute or two)..."
-$python -m venv .venv
-.venv/bin/python -m pip install --quiet --upgrade pip
-.venv/bin/python -m pip install --quiet -r requirements.txt
+home="$HOME/Library/Application Support/Hey Claude"
+echo "Installing the assistant (a minute or two)..."
+mkdir -p "$home"
+$python -m venv --clear "$home/venv"
+"$home/venv/bin/python" -m pip install --quiet --disable-pip-version-check -r requirements.txt
+rm -rf "$home/hey_claude"
+cp -R hey_claude "$home/hey_claude"
 
-if [[ -z "$ANTHROPIC_API_KEY" ]] && ! security find-generic-password -s hey-claude >/dev/null 2>&1; then
-  echo
-  echo "Paste your Claude API key (from https://platform.claude.com), twice."
-  echo "It is stored in your Mac's Keychain and won't show as you type."
-  echo "If you already use 'ant auth login', press Ctrl+C here; setup is finished."
-  security add-generic-password -a "$USER" -s hey-claude -w
-fi
+echo "Building the app..."
+osascript -e 'if application id "local.hey-claude" is running then tell application id "local.hey-claude" to quit' >/dev/null 2>&1 || true
+zsh app/build.sh "$HOME/Applications"
 
 echo
-echo 'Done. Double-click "Hey Claude.command" to start.'
+echo "Done. Hey Claude is in the Applications folder inside your home folder."
+echo "You can delete this download."
+open "$HOME/Applications/Hey Claude.app"
