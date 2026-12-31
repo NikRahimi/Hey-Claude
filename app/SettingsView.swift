@@ -45,6 +45,7 @@ struct SettingsView: View {
                 .padding(.horizontal, 18)
                 .padding(.bottom, 18)
             }
+            .scrollIndicators(.never)
             .scrollBounceBehavior(.basedOnSize)
         }
         .padding(.top, 40)
