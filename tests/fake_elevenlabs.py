@@ -5,6 +5,7 @@ import json
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 
 KEY = "sk_test0000000000000000000000"
 NAMES = ["Sarah - Warm, Reassuring", "George - Warm Storyteller", "River - Relaxed, Neutral"]
@@ -47,8 +48,15 @@ class Fake(BaseHTTPRequestHandler):
         pass
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        """Skip looking up this computer's name, which macOS asks permission for."""
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
+
 def make(port=0):
-    server = ThreadingHTTPServer(("127.0.0.1", port), Fake)
+    server = Server(("127.0.0.1", port), Fake)
     server.requests, server.answer = [], (200, b"sound")
     return server
 

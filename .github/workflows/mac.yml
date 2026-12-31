@@ -97,6 +97,7 @@ jobs:
             wait $recording
           done
           python tests/fake_elevenlabs.py 8123 & fake=$!
+          for i in 1 2 3 4 5 6 7 8 9 10; do nc -z 127.0.0.1 8123 && break; sleep 1; done
           echo "add-generic-password -U -a hey-claude -s hey-claude-elevenlabs -w sk_test0000000000000000000000" | security -i
           defaults write local.hey-claude elevenLabsPort -int 8123
           settings="$HOME/Library/Application Support/Hey Claude/settings.json"
@@ -119,7 +120,8 @@ jobs:
             pkill -x HeyClaude; sleep 1; show claude clear
             open "$app" --args -scrolled YES; sleep 4; screencapture -x "$shots/scrolled-$mode.png"
           done
-          alive=0; pgrep -lx HeyClaude >> "$RUNNER_TEMP/log.txt" || { alive=1; sleep 10; echo "APP NOT RUNNING" >> "$RUNNER_TEMP/log.txt"; }
+          alive=0; grep -q "^BAD\|NOT RUNNING" "$RUNNER_TEMP/log.txt" && alive=1
+          pgrep -lx HeyClaude >> "$RUNNER_TEMP/log.txt" || { alive=1; sleep 10; echo "APP NOT RUNNING" >> "$RUNNER_TEMP/log.txt"; }
           cat "$HOME"/Library/Logs/DiagnosticReports/HeyClaude* 2>/dev/null | head -c 9000 >> "$RUNNER_TEMP/log.txt"
           exit $alive
         shell: bash
