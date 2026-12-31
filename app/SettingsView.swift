@@ -65,7 +65,7 @@ struct SettingsView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Hey Claude").font(.title2.weight(.semibold))
-                Text(engine.status.title).foregroundStyle(.secondary)
+                Text(engine.status.title).quiet()
             }
             Spacer()
             Button(engine.status.isRunning ? "Pause" : "Start") {
@@ -75,7 +75,7 @@ struct SettingsView: View {
             .controlSize(.large)
         }
         .padding(14)
-        .glass(tint.color, radius: 26)
+        .pane(radius: 26)
         .padding(.horizontal, 18)
     }
 
@@ -104,7 +104,7 @@ struct SettingsView: View {
             }
         }
         .padding(4)
-        .glass(tint.color, radius: 22, interactive: true)
+        .pane(radius: 22)
         .padding(.horizontal, 18)
     }
 }
@@ -114,20 +114,19 @@ struct Card<Content: View>: View {
     let title: String
     var note: String?
     @ViewBuilder let content: Content
-    @AppStorage("tint") private var tint = Tint.clear
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.headline)
             content
             if let note {
-                Text(note).font(.callout).foregroundStyle(.secondary)
+                Text(note).font(.callout).quiet()
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glass(tint.color, radius: 24)
+        .pane(radius: 24)
     }
 }
 
@@ -347,6 +346,7 @@ struct ClaudePage: View {
 
 struct LookPage: View {
     @AppStorage("tint") private var tint = Tint.clear
+    @AppStorage("frost") private var frost = Pane.defaultFrost
 
     var body: some View {
         Card(title: "Glass tint",
@@ -375,6 +375,18 @@ struct LookPage: View {
                 }
             }
         }
+        if #available(macOS 26, *) {
+            Card(title: "Glass clarity", note: "Move it toward Frosted if text is hard to read.") {
+                Slider(value: $frost, in: 0.05...0.85) {
+                    Text("Glass clarity")
+                } minimumValueLabel: {
+                    Text("Clear")
+                } maximumValueLabel: {
+                    Text("Frosted")
+                }
+                .labelsHidden()
+            }
+        }
     }
 }
 
@@ -385,12 +397,12 @@ struct ActivityPage: View {
         Card(title: "Recent activity", note: "Kept only until you quit.") {
             if engine.entries.isEmpty {
                 Text("Nothing yet. Say “\(engine.settings.wake == "claude" ? "Claude" : "Hey Claude")” to begin.")
-                    .foregroundStyle(.secondary)
+                    .quiet()
             }
             ForEach(engine.entries.suffix(60).reversed()) { entry in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(name(entry.kind)).font(.callout.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .quiet()
                         .frame(width: 64, alignment: .leading)
                     Text(entry.text).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)

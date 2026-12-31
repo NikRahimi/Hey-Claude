@@ -76,6 +76,42 @@ struct WindowBackground: View {
     }
 }
 
+/// A floating pane of clear glass that holds text. A light wash of the window colour
+/// keeps the text readable; "frost" is how strong it is, from 0 to 1.
+struct Pane: ViewModifier {
+    let radius: CGFloat
+    @AppStorage("tint") private var tint = Tint.clear
+    @AppStorage("frost") private var frost = Pane.defaultFrost
+    static let defaultFrost = 0.35
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            content.glassEffect(
+                .clear.tint(wash.opacity(frost)).interactive(),
+                in: .rect(cornerRadius: radius))
+        } else {
+            content.glass(tint.color, radius: radius)
+        }
+        #else
+        content.glass(tint.color, radius: radius)
+        #endif
+    }
+
+    @available(macOS 15, *)
+    private var wash: Color {
+        let base = Color(nsColor: .windowBackgroundColor)
+        return tint.color.map { base.mix(with: $0, by: 0.35) } ?? base
+    }
+}
+
+extension View {
+    func pane(radius: CGFloat) -> some View { modifier(Pane(radius: radius)) }
+
+    /// Quieter than normal text, but still readable over glass.
+    func quiet() -> some View { foregroundStyle(.primary.opacity(0.72)) }
+}
+
 /// Lets neighbouring panes of glass blend and move as one material.
 struct GlassGroup<Content: View>: View {
     @ViewBuilder let content: Content

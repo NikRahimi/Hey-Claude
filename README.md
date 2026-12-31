@@ -38,7 +38,7 @@ Open them from the menu bar icon.
 - **General:** respond to "Hey Claude" or just "Claude", follow-up time, sound, open at login
 - **Voice:** voice, speed, and how accurate speech recognition is
 - **Claude:** API key, model, quick or careful answers, what it may do
-- **Look:** glass tint
+- **Look:** glass tint, and how clear the glass is
 - **Activity:** what it heard, said and did since it was opened
 
 ## What to say

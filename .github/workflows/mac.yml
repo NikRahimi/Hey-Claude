@@ -39,8 +39,10 @@ jobs:
           done
           osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
           show general clear; sleep 2; screencapture -x "$shots/dark.png"
+          defaults write local.hey-claude frost -float 0.15; sleep 2; screencapture -x "$shots/dark-clear.png"
           osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
-          show general clear; sleep 2
+          show general clear; sleep 2; screencapture -x "$shots/light-clear.png"
+          defaults delete local.hey-claude frost; sleep 1
           screencapture -x -v -V 13 "$shots/clip.mov" & sleep 2
           for look in voice:clear claude:clear look:clear look:claude look:blue look:purple general:claude; do
             show "${look%%:*}" "${look##*:}"; sleep 1.5
