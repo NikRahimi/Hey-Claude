@@ -82,7 +82,7 @@ struct Pane: ViewModifier {
     let radius: CGFloat
     @AppStorage("tint") private var tint = Tint.clear
     @AppStorage("frost") private var frost = Pane.defaultFrost
-    static let defaultFrost = 0.35
+    static let defaultFrost = 0.4
 
     func body(content: Content) -> some View {
         #if compiler(>=6.2)

@@ -213,7 +213,7 @@ struct WakeChoice: View {
                 Text("“\(phrase)”").font(.title3.weight(.semibold))
                 Spacer()
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                    .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary.opacity(0.5)))
             }
             .padding(16)
             .contentShape(.rect(cornerRadius: 16))
@@ -377,14 +377,12 @@ struct LookPage: View {
         }
         if #available(macOS 26, *) {
             Card(title: "Glass clarity", note: "Move it toward Frosted if text is hard to read.") {
-                Slider(value: $frost, in: 0.05...0.85) {
-                    Text("Glass clarity")
-                } minimumValueLabel: {
+                HStack(spacing: 12) {
                     Text("Clear")
-                } maximumValueLabel: {
+                    Slider(value: $frost, in: 0.05...0.85) { Text("Glass clarity") }
+                        .labelsHidden()
                     Text("Frosted")
                 }
-                .labelsHidden()
             }
         }
     }

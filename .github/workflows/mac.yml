@@ -52,14 +52,17 @@ jobs:
           cat "$HOME"/Library/Logs/DiagnosticReports/HeyClaude* 2>/dev/null | head -c 6000 >> "$RUNNER_TEMP/log.txt"
           exit 0
         shell: bash
-      - name: Unit tests
+      - name: Unit tests and Mac checks, side by side
         run: |
-          python="$HOME/Library/Application Support/Hey Claude/venv/bin/python"
-          "$python" -m pip install -q pytest
-          "$python" -m pytest -q 2>&1 | tee -a "$RUNNER_TEMP/log.txt"
-        shell: bash
-      - name: Mac checks
-        run: (cd "$HOME/Library/Application Support/Hey Claude" && PYTHONPATH="$PWD" zsh "$GITHUB_WORKSPACE/tests/mac_check.sh") 2>&1 | tee -a "$RUNNER_TEMP/log.txt"
+          home="$HOME/Library/Application Support/Hey Claude"
+          "$home/venv/bin/python" -m pip install -q pytest
+          "$home/venv/bin/python" -m pytest -q > "$RUNNER_TEMP/unit.txt" 2>&1 & unit=$!
+          (cd "$home" && PYTHONPATH="$home" zsh "$GITHUB_WORKSPACE/tests/mac_check.sh") > "$RUNNER_TEMP/mac.txt" 2>&1 & mac=$!
+          failed=0
+          wait $unit || { failed=1; echo "UNIT TESTS FAILED" >> "$RUNNER_TEMP/unit.txt"; }
+          wait $mac || { failed=1; echo "MAC CHECKS FAILED" >> "$RUNNER_TEMP/mac.txt"; }
+          cat "$RUNNER_TEMP/unit.txt" "$RUNNER_TEMP/mac.txt" | tee -a "$RUNNER_TEMP/log.txt"
+          exit $failed
         shell: bash
       - name: Publish log and screenshots
         if: always()
