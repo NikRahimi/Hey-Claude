@@ -1,0 +1,36 @@
+# Compiles the layered app icon, which needs Xcode, and puts the result on the
+# "icon" branch. Copy Assets.car from there to app/ after changing the icon.
+name: Icon
+on:
+  push:
+    branches-ignore: [screenshots, release, icon]
+    paths: [icon/**]
+permissions:
+  contents: write # to save the result on its own branch
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and draw every look
+        run: |
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          { xcodebuild -version
+          xcrun actool icon/AppIcon.icon --compile "$out" --app-icon AppIcon --platform macosx \
+            --minimum-deployment-target 14.0 --target-device mac --output-format human-readable-text \
+            --output-partial-info-plist "$out/partial.plist" --errors --warnings --notices
+          tool="$(dirname "$(xcode-select -p)")/Applications/Icon Composer.app/Contents/Executables/ictool"
+          for look in Default Dark TintedLight TintedDark ClearLight ClearDark; do
+            "$tool" icon/AppIcon.icon --export-image --output-file "$out/$look.png" --platform macOS \
+              --rendition $look --width 256 --height 256 --scale 1
+          done; } 2>&1 | tee "$out/log.txt"
+          test -f "$out/Assets.car"
+        shell: bash
+      - name: Save
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/out" && git init -q -b icon && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Icon for $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" icon
+        shell: bash
