@@ -11,7 +11,7 @@ bundle="$work/Hey Claude.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources" "$output"
 cp Info.plist "$bundle/Contents/Info.plist"
 
-swiftc -O -swift-version 5 -parse-as-library \
+swiftc -O -swift-version 5 -enable-bare-slash-regex -parse-as-library \
   -target "$(uname -m)-apple-macos14.0" \
   -o "$bundle/Contents/MacOS/HeyClaude" \
   Settings.swift Engine.swift Glass.swift SettingsView.swift HeyClaudeApp.swift

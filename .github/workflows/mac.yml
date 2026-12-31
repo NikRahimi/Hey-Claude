@@ -31,15 +31,25 @@ jobs:
       - name: Screenshots
         if: always()
         run: |
+          set +e
           shots="$RUNNER_TEMP/shots"; mkdir -p "$shots"
+          app="$HOME/Applications/Hey Claude.app"
+          sips -s format png "$app/Contents/Resources/AppIcon.icns" --out "$shots/icon.png"
+          show() { defaults write local.hey-claude page "$1"; defaults write local.hey-claude tint "$2"; }
           for look in general:clear voice:blue claude:purple look:orange activity:clear; do
-            pkill -x HeyClaude || true; sleep 1
-            defaults write local.hey-claude page "${look%%:*}"
-            defaults write local.hey-claude tint "${look##*:}"
-            open "$HOME/Applications/Hey Claude.app"; sleep 4
-            screencapture -x "$shots/${look%%:*}.png" || true
+            pkill -x HeyClaude; sleep 1
+            show "${look%%:*}" "${look##*:}"
+            open "$app"; sleep 3
+            screencapture -x "$shots/${look%%:*}.png"
           done
-          pgrep -lx HeyClaude | tee -a "$RUNNER_TEMP/log.txt" || echo "APP NOT RUNNING" >> "$RUNNER_TEMP/log.txt"
+          show general clear; sleep 1
+          screencapture -x -v -V 13 "$shots/clip.mov" & sleep 2
+          for look in voice:clear claude:clear look:clear look:blue look:purple look:orange general:orange; do
+            show "${look%%:*}" "${look##*:}"; sleep 1.5
+          done
+          wait
+          pgrep -lx HeyClaude >> "$RUNNER_TEMP/log.txt" || echo "APP NOT RUNNING" >> "$RUNNER_TEMP/log.txt"
+          cat "$HOME"/Library/Logs/DiagnosticReports/HeyClaude* 2>/dev/null | head -c 6000 >> "$RUNNER_TEMP/log.txt"
           cp "$RUNNER_TEMP/log.txt" "$shots/" || true
           cd "$shots" && git init -q -b screenshots && git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -qm "Screenshots for $GITHUB_SHA"
