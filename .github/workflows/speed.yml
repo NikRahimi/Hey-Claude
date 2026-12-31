@@ -1,0 +1,16 @@
+name: Voice speed
+on: {push: {branches: [builtin-voice], paths: [tests/voice_speed.py]}}
+permissions: {contents: write}
+jobs:
+  speed:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: |
+          pip install -q sherpa-onnx==2.0.4 numpy & 
+          for m in kokoro-int8-multi-lang-v1_0 kokoro-multi-lang-v1_0; do curl -sL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$m.tar.bz2 | tar xj & done; wait
+          python tests/voice_speed.py kokoro-int8-multi-lang-v1_0 kokoro-multi-lang-v1_0 2>&1 | grep -v deprecated | tee speed.txt
+          git checkout -q --orphan speed; git rm -rqf --cached .; git add -f speed.txt; git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm speed; git push -qf origin speed
