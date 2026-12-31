@@ -111,23 +111,29 @@ struct Pill: View {
     @AppStorage("tint") private var tint = Tint.clear
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Environment(\.colorScheme) private var scheme
+
     private var accent: Color { tint.color ?? .claudeOrange }
     private var shown: Bool { state.phase != .hidden }
 
     var body: some View {
         HStack(spacing: 12) {
             LivingLogo(phase: state.phase, level: state.level)
-                .foregroundStyle(Color.claudeOrange)
+                .foregroundStyle(scheme == .dark ? Color.claudeOrange : .white)
                 .frame(width: 22, height: 22)
             Text(state.text)
                 .font(.system(size: 15, weight: .medium))
                 .lineLimit(4)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .contentTransition(.opacity)
+                .id(state.text)  // new words slide in as the old ones leave
+                .transition(reduceMotion ? .opacity : .asymmetric(
+                    insertion: .offset(y: 16).combined(with: .opacity),
+                    removal: .offset(y: -16).combined(with: .opacity)
+                        .animation(.easeOut(duration: 0.12))))
             if state.phase == .listening {
                 VoiceBars(levels: state.levels)
-                    .foregroundStyle(accent)
+                    .foregroundStyle(.white)
                     .transition(.scale(scale: 0.4).combined(with: .opacity))
             }
             badge
@@ -137,7 +143,7 @@ struct Pill: View {
         .padding(.vertical, 6)
         .frame(width: 350)
         .frame(minHeight: 42)
-        .glass(accent, strength: 0.3, radius: 21)
+        .pane(radius: 21, color: accent)
         .scaleEffect(shown || reduceMotion ? 1 : 0.6, anchor: .topTrailing)
         .offset(x: shown || reduceMotion ? 0 : 60, y: shown || reduceMotion ? 0 : -14)
         .opacity(shown ? 1 : 0)

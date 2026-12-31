@@ -80,6 +80,8 @@ struct WindowBackground: View {
 /// keeps the text readable; "frost" is how strong it is, from 0 to 1.
 struct Pane: ViewModifier {
     let radius: CGFloat
+    /// A stronger colour of its own, for the pill. Others follow the settings.
+    var color: Color?
     @AppStorage("tint") private var tint = Tint.clear
     @AppStorage("frost") private var frost = Pane.defaultFrost
     static let defaultFrost = 0.4
@@ -88,25 +90,28 @@ struct Pane: ViewModifier {
         #if compiler(>=6.2)
         if #available(macOS 26, *) {
             content.glassEffect(
-                .clear.tint(wash.opacity(frost)).interactive(),
+                .clear.tint(wash.opacity(color == nil ? frost : 0.62)).interactive(),
                 in: .rect(cornerRadius: radius, style: .continuous))
         } else {
-            content.glass(tint.color, radius: radius)
+            content.glass(color ?? tint.color, radius: radius)
         }
         #else
-        content.glass(tint.color, radius: radius)
+        content.glass(color ?? tint.color, radius: radius)
         #endif
     }
 
     @available(macOS 15, *)
     private var wash: Color {
         let base = Color(nsColor: .windowBackgroundColor)
+        if let color { return base.mix(with: color, by: 0.42) }
         return tint.color.map { base.mix(with: $0, by: 0.35) } ?? base
     }
 }
 
 extension View {
-    func pane(radius: CGFloat) -> some View { modifier(Pane(radius: radius)) }
+    func pane(radius: CGFloat, color: Color? = nil) -> some View {
+        modifier(Pane(radius: radius, color: color))
+    }
 
     /// Quieter than normal text, but still readable over glass.
     func quiet() -> some View { foregroundStyle(.primary.opacity(0.72)) }
