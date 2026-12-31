@@ -1,0 +1,119 @@
+import sys
+
+import numpy as np
+import pytest
+
+from hey_claude import mac_tools
+from hey_claude.audio import FRAME, SAMPLE_RATE, Segmenter
+from hey_claude.mac_tools import SCHEMAS, MacTools, ToolError
+from hey_claude.speech import SentenceBuffer, clean_for_speech
+from hey_claude.wake import extract_command
+
+
+@pytest.mark.parametrize(
+    "heard, command",
+    [
+        ("Hey Claude, what time is it?", "what time is it?"),
+        ("hey cloud open Safari", "open Safari"),
+        ("Hey, Claude. Set a timer.", "Set a timer."),
+        ("Okay Claude", ""),
+        ("Hey Claude!", ""),
+        ("So anyway. Hey Claude, pause", "pause"),
+        ("The cloud is grey today", None),
+        ("They claw at the door", None),
+        ("Claude Monet painted lilies", None),
+        ("Hey Siri, what time is it?", None),
+        ("", None),
+    ],
+)
+def test_wake_phrase(heard, command):
+    assert extract_command(heard) == command
+
+
+def frames(seconds, level):
+    rng = np.random.default_rng(0)
+    for _ in range(int(seconds * SAMPLE_RATE / FRAME)):
+        yield rng.normal(0, level, FRAME).astype(np.float32)
+
+
+def utterances(*parts):
+    segmenter = Segmenter()
+    out = []
+    for seconds, level in parts:
+        for frame in frames(seconds, level):
+            result = segmenter.push(frame)
+            if result is not None:
+                out.append(len(result) / SAMPLE_RATE)
+    return out
+
+
+def test_segmenter_splits_on_silence():
+    found = utterances((1, 0.001), (1, 0.1), (1, 0.001), (2, 0.1), (1, 0.001))
+    assert found == [pytest.approx(2.1, abs=0.2), pytest.approx(3.1, abs=0.2)]
+
+
+def test_segmenter_ignores_clicks_and_caps_length():
+    assert utterances((1, 0.001), (0.06, 0.3), (1, 0.001)) == []
+    assert utterances((1, 0.001), (16, 0.1))[0] == pytest.approx(15, abs=0.1)
+
+
+def test_segmenter_adapts_to_steady_noise():
+    segmenter = Segmenter()
+    for frame in frames(60, 0.02):
+        segmenter.push(frame)
+    assert not segmenter.active
+
+
+def test_sentences_are_released_as_they_finish():
+    buffer = SentenceBuffer()
+    assert buffer.add("It's 3.5 miles") == []
+    assert buffer.add(" away. About an") == ["It's 3.5 miles away."]
+    assert buffer.finish() == ["About an"]
+    assert buffer.finish() == []
+
+
+def test_clean_for_speech():
+    assert clean_for_speech("**Hi** [there](https://x.com) `you`") == "Hi there you"
+
+
+def test_every_tool_has_a_method():
+    for schema in SCHEMAS:
+        assert callable(getattr(MacTools, schema["name"]))
+
+
+@pytest.mark.parametrize(
+    "name, args",
+    [
+        ("open_url", {"url": "file:///etc/passwd"}),
+        ("open_url", {"url": "javascript:alert(1)"}),
+        ("set_timer", {"seconds": 0, "label": ""}),
+        ("set_volume", {"percent": "50"}),
+        ("set_volume", {}),
+        ("control_media", {"app": "Finder", "action": "play"}),
+        ("run_shortcut", {"name": "--help"}),
+        ("announce", {}),
+    ],
+)
+def test_bad_tool_calls_are_rejected(monkeypatch, name, args):
+    monkeypatch.setattr(mac_tools, "_run", lambda command: "Good Night")
+    with pytest.raises(ToolError):
+        MacTools(print).run(name, args)
+
+
+def test_values_are_passed_as_arguments(monkeypatch):
+    calls = []
+    monkeypatch.setattr(mac_tools, "_run", lambda c: calls.append(c) or "")
+    nasty = '"} & (do shell script "ls")'
+    MacTools(print).run("add_reminder", {"text": nasty})
+    assert calls == [["osascript", "-e", mac_tools._REMINDER, nasty]]
+
+
+def test_timer_announces():
+    import threading
+
+    done = threading.Event()
+    heard = []
+    MacTools(lambda m: (heard.append(m), done.set())).run(
+        "set_timer", {"seconds": 1, "label": "pasta"}
+    )
+    assert done.wait(5) and heard == ["Your pasta timer is done."]
