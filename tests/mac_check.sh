@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Checks the parts that only work on a Mac. Run setup.command first.
 set -e
+beep="${0:A:h}/beep.mp3"
 cd "$(dirname "$0")/.."
 home="$HOME/Library/Application Support/Hey Claude"
 python="$home/venv/bin/python"
@@ -31,8 +32,7 @@ else
 fi
 
 echo "== ElevenLabs speech plays, and the Mac voice takes over"
-say -o "$work/hello.wav" --data-format=LEI16@22050 "Hello from the stand-in."
-PYTHONPATH="$PYTHONPATH:$OLDPWD/tests:$PWD/tests" "$python" - "$work/hello.wav" <<'PY'
+PYTHONPATH="$PYTHONPATH:$PWD/tests" "$python" - "$beep" <<'PY'
 import sys, threading, time
 from pathlib import Path
 import fake_elevenlabs
@@ -46,14 +46,14 @@ config.keychain_key = lambda service: fake_elevenlabs.KEY
 used, play = [], speech.Speaker._play
 def watch(self, command, text=""):
     start = time.monotonic(); worked = play(self, command, text)
-    used.append(command[0]); print(command[0], worked, round(time.monotonic() - start, 1), "s")
+    used.append((command[0], worked)); print(command[0], worked, round(time.monotonic() - start, 1), "s")
     return worked
 speech.Speaker._play = watch
 speaker = speech.Speaker()
 speaker.say("One."); speaker.say("Two."); speaker.wait()
 server.answer = (401, b"quota_exceeded")
 speaker.say("Three."); speaker.wait()
-assert used[0] == "afplay" and used[-1] == "say", used
+assert used == [("afplay", True)] * 2 + [("say", True)], used
 print("ok")
 PY
 

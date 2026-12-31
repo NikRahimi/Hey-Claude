@@ -191,3 +191,50 @@ struct BehindWindowBlur: NSViewRepresentable {
 
     func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
+
+/// Fades a scroll view's content out at the top and bottom, but only on a side where
+/// there is more to see.
+struct EdgeFade: ViewModifier {
+    static let space = "edge fade"
+    private let reach: CGFloat = 36
+    @State private var content = CGRect.zero
+
+    func body(content view: Content) -> some View {
+        GeometryReader { outer in
+            let above = min(1, max(0, -content.minY / reach))
+            let below = min(1, max(0, (content.maxY - outer.size.height) / reach))
+            view
+                .coordinateSpace(name: Self.space)
+                .onPreferenceChange(ScrolledFrame.self) { content = $0 }
+                .mask {
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [.black.opacity(1 - above), .black],
+                                       startPoint: .top, endPoint: .bottom).frame(height: reach)
+                        Color.black
+                        LinearGradient(colors: [.black, .black.opacity(1 - below)],
+                                       startPoint: .top, endPoint: .bottom).frame(height: reach)
+                    }
+                }
+        }
+    }
+}
+
+struct ScrolledFrame: PreferenceKey {
+    static let defaultValue = CGRect.zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next != .zero { value = next }
+    }
+}
+
+extension View {
+    func fadesAtEdges() -> some View { modifier(EdgeFade()) }
+
+    /// Goes on the content of a scroll view that uses fadesAtEdges.
+    func reportsScroll() -> some View {
+        background(GeometryReader {
+            Color.clear.preference(key: ScrolledFrame.self,
+                                   value: $0.frame(in: .named(EdgeFade.space)))
+        })
+    }
+}

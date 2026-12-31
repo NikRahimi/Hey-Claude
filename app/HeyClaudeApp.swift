@@ -46,6 +46,7 @@ struct MenuContent: View {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let engine = Engine()
     let updater = Updater()
+    let eleven = ElevenLabs()
     private var window: NSWindow?
     private var pill: PillPanel?
 
@@ -86,7 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             new.delegate = self
             let content = NSHostingView(
                 rootView: SettingsView().ignoresSafeArea().environmentObject(engine)
-                    .environmentObject(updater))
+                    .environmentObject(updater)
+                    .environmentObject(eleven))
             new.contentView = content
             new.setContentSize(content.fittingSize)
             new.center()

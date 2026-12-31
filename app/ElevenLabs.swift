@@ -24,7 +24,8 @@ struct ElevenVoice: Decodable, Identifiable {
 }
 
 /// Lists ElevenLabs voices and plays their samples. The speaking itself is done
-/// by hey_claude/elevenlabs.py.
+/// by hey_claude/elevenlabs.py. Made at launch, not by a view: checking the Keychain
+/// waits for another program, which crashes SwiftUI in the middle of drawing.
 @MainActor
 final class ElevenLabs: ObservableObject {
     @Published private(set) var hasKey = APIKey.elevenLabs.exists
@@ -111,7 +112,7 @@ final class ElevenLabs: ObservableObject {
 /// The part of the Voice tab for ElevenLabs.
 struct ElevenLabsOptions: View {
     @EnvironmentObject var engine: Engine
-    @StateObject private var eleven = ElevenLabs()
+    @EnvironmentObject var eleven: ElevenLabs
     @State private var key = ""
 
     var body: some View {

@@ -100,7 +100,7 @@ jobs:
           echo "add-generic-password -U -a hey-claude -s hey-claude-elevenlabs -w sk_test0000000000000000000000" | security -i
           defaults write local.hey-claude elevenLabsPort -int 8123
           settings="$HOME/Library/Application Support/Hey Claude/settings.json"
-          eleven() { pkill -x HeyClaude; sleep 1; echo '{"speaker": "elevenlabs"}' > "$settings"; open "$app"; sleep 4; screencapture -x "$shots/$1.png"; }
+          eleven() { pkill -x HeyClaude; sleep 1; echo '{"speaker": "elevenlabs"}' > "$settings"; open "$app"; sleep 4; screencapture -x "$shots/$1.png"; pgrep -qx HeyClaude || echo "APP NOT RUNNING in $1" >> "$RUNNER_TEMP/log.txt"; }
           osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
           show voice clear; eleven eleven-voices
           security delete-generic-password -s hey-claude-elevenlabs > /dev/null
@@ -111,12 +111,20 @@ jobs:
             defaults write -g AppleIconAppearanceTheme -string "${tint##*:}"
             killall Dock; sleep 5; screencapture -x "$shots/dock-${tint%%:*}.png"
           done
-          pgrep -lx HeyClaude >> "$RUNNER_TEMP/log.txt" || echo "APP NOT RUNNING" >> "$RUNNER_TEMP/log.txt"
-          cat "$HOME"/Library/Logs/DiagnosticReports/HeyClaude* 2>/dev/null | head -c 6000 >> "$RUNNER_TEMP/log.txt"
-          exit 0
+          defaults write -g AppleIconAppearanceTheme -string Automatic
+          for mode in light dark; do
+            [ $mode = dark ] && osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
+            pkill -x HeyClaude; sleep 1; show claude clear
+            open "$app" --args -scrolled YES; sleep 4; screencapture -x "$shots/scrolled-$mode.png"
+          done
+          alive=0; pgrep -lx HeyClaude >> "$RUNNER_TEMP/log.txt" || { alive=1; sleep 10; echo "APP NOT RUNNING" >> "$RUNNER_TEMP/log.txt"; }
+          cat "$HOME"/Library/Logs/DiagnosticReports/HeyClaude* 2>/dev/null | head -c 9000 >> "$RUNNER_TEMP/log.txt"
+          exit $alive
         shell: bash
       - run: cp "$RUNNER_TEMP/log.txt" "$RUNNER_TEMP/shots/"
+        if: always()
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: shots
           path: ${{ runner.temp }}/shots

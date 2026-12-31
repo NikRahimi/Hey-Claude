@@ -23,9 +23,11 @@ struct SettingsView: View {
     @AppStorage("page") private var page = Page.general
     @AppStorage("tint") private var tint = Tint.clear
     @Namespace private var selection
+    // Used by the automated screenshots.
+    private let startsScrolled = UserDefaults.standard.bool(forKey: "scrolled")
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
             GlassGroup {
                 VStack(spacing: 12) {
                     header
@@ -43,8 +45,13 @@ struct SettingsView: View {
                     }
                 } }
                 .padding(.horizontal, 18)
+                .padding(.top, 12)
                 .padding(.bottom, 18)
+                .reportsScroll()
             }
+            .id(page)  // each page starts at its top
+            .defaultScrollAnchor(startsScrolled ? .center : .top)
+            .fadesAtEdges()
             .scrollIndicators(.never)
             .scrollBounceBehavior(.basedOnSize)
         }
