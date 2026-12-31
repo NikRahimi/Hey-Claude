@@ -30,6 +30,13 @@ else
   security delete-generic-password -s hey-claude >/dev/null
 fi
 
+echo "== The app's background process starts, and stops when the app goes away"
+SECONDS=0
+sleep 12 | ANTHROPIC_API_KEY=unused "$python" -m hey_claude --app >"$work/events" 2>"$work/errors" || true
+cat "$work/events"; tail -3 "$work/errors"
+grep -q '"status", "text": "listening"' "$work/events"
+(( SECONDS < 20 )) && echo ok
+
 echo "== Spoken wake phrases"
 say_to() { say -o "$work/$1.wav" --data-format=LEI16@16000 "$2"; }
 say_to hey1 "Hey Claude, what's the weather in Boston?"

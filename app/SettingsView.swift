@@ -65,6 +65,7 @@ struct SettingsView: View {
             Button(engine.status.isRunning ? "Pause" : "Start") {
                 engine.status.isRunning ? engine.stop() : engine.start()
             }
+            .buttonStyle(.borderedProminent)
             .controlSize(.large)
         }
         .padding(.horizontal, 24)
@@ -226,7 +227,7 @@ struct VoicePage: View {
                     Text("Mac default").tag("")
                     ForEach(voices) { Text("\($0.name) (\($0.language))").tag($0.name) }
                 }
-                .frame(maxWidth: 260)
+                .frame(maxWidth: 260, alignment: .trailing)
             }
             Row(label: "Speed") {
                 Picker("Speed", selection: $engine.settings.rate) {
