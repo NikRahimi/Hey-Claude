@@ -103,6 +103,8 @@ jobs:
           eleven() { pkill -x HeyClaude; sleep 1; echo '{"speaker": "elevenlabs"}' > "$settings"; open "$app"; sleep 4; screencapture -x "$shots/$1.png"; pgrep -qx HeyClaude || echo "APP NOT RUNNING in $1" >> "$RUNNER_TEMP/log.txt"; }
           osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
           show voice clear; eleven eleven-voices
+          pkill -x HeyClaude; sleep 1; open "$app" --args -remix YES; sleep 5; screencapture -x "$shots/eleven-accent.png"
+          sleep 5; grep -q '"eleven_voice" : "voice0002"' "$settings" && echo "ok accent saved" >> "$RUNNER_TEMP/log.txt" || { echo "BAD accent not saved" >> "$RUNNER_TEMP/log.txt"; cat "$settings" >> "$RUNNER_TEMP/log.txt"; }
           security delete-generic-password -s hey-claude-elevenlabs > /dev/null
           eleven eleven-key
           kill $fake

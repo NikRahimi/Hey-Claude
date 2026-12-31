@@ -1,8 +1,10 @@
 """A stand-in for ElevenLabs. Run it alone for the screenshots: PORT"""
 
+import base64
 import json
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 KEY = "sk_test0000000000000000000000"
 NAMES = ["Sarah - Warm, Reassuring", "George - Warm Storyteller", "River - Relaxed, Neutral"]
@@ -28,6 +30,16 @@ class Fake(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.requests.append((self.path, self.headers["xi-api-key"], body))
+        if self.path.endswith("/remix"):
+            beep = base64.b64encode(Path(__file__).with_name("beep.mp3").read_bytes()).decode()
+            takes = [
+                {"audio_base_64": beep, "generated_voice_id": f"take{i}",
+                 "media_type": "audio/mpeg", "duration_secs": 1.0}
+                for i in range(3)
+            ]
+            return self.reply(200, json.dumps({"previews": takes, "text": "x"}).encode())
+        if self.path == "/v1/text-to-voice":
+            return self.reply(200, b'{"voice_id": "voice0002", "name": "Caleb (British)"}')
         status, sound = self.server.answer
         self.reply(status, sound, "audio/mpeg")
 

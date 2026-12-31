@@ -298,8 +298,8 @@ struct VoicePage: View {
     var body: some View {
         Card(title: "Claude's voice",
              note: lifelike
-                ? "The text of each reply goes to ElevenLabs, and uses your credits there. If it "
-                    + "can't answer, your Mac's voice takes over. The key stays in your Keychain."
+                ? "The text of each reply goes to ElevenLabs, and uses your credits there, as does "
+                    + "trying an accent. If it can't answer, your Mac's voice takes over. The key stays in your Keychain."
                 : "For more natural voices, open System Settings > Accessibility > Spoken Content, "
                     + "then System Voice > Manage Voices, and download a Premium one.") {
             Picker("Speak with", selection: $engine.settings.speaker.animation(.bouncy)) {
