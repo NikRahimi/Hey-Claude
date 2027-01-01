@@ -21,6 +21,8 @@ final class PillState: ObservableObject {
     @Published private(set) var actions: [String] = []
     @Published private(set) var isExpanded = false
     @Published private(set) var isHovered = false
+    /// True while there is unsent text, so that it isn't thrown away.
+    var isTyping = false
     private var leaving: Task<Void, Never>?
     private var reveal: Task<Void, Never>?
 
@@ -50,15 +52,15 @@ final class PillState: ObservableObject {
     func hover(_ inside: Bool) {
         withAnimation(.bouncy(duration: 0.4, extraBounce: 0.25)) { isHovered = inside }
         leaving?.cancel()
-        guard !inside, phase == .resting else { return }
+        guard !inside, phase == .resting, !isTyping else { return }
         leaving = Task {
-            try? await Task.sleep(for: .seconds(isExpanded ? 2 : 0.6))
-            if !Task.isCancelled { close() }
+            try? await Task.sleep(for: .seconds(isExpanded ? 8 : 0.6))
+            if !Task.isCancelled, !isTyping { close() }
         }
     }
 
-    func expand() {
-        withAnimation(.bouncy(duration: 0.5, extraBounce: 0.12)) { isExpanded = true }
+    func expand(_ open: Bool = true) {
+        withAnimation(.bouncy(duration: 0.45, extraBounce: 0.08)) { isExpanded = open }
     }
 
     /// Adds a sentence to the answer, word by word, at about the speed it's spoken.
@@ -100,6 +102,7 @@ final class PillState: ObservableObject {
     func close() {
         leaving?.cancel()
         reveal?.cancel()
+        isTyping = false
         guard phase != .hidden else { return }
         withAnimation(.snappy(duration: 0.35)) {
             phase = .hidden
@@ -191,44 +194,118 @@ struct VoiceBars: View {
     }
 }
 
+/// Puts words one after another and wraps them, like text, but lets each one move.
+struct WordLayout: Layout {
+    var space = 4.0
+    var lineGap = 4.0
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 260
+        return CGSize(width: width, height: place(subviews, width).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                       cache: inout ()) {
+        for (subview, point) in zip(subviews, place(subviews, bounds.width).points) {
+            subview.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y),
+                          proposal: ProposedViewSize(width: bounds.width, height: nil))
+        }
+    }
+
+    private func place(_ subviews: Subviews, _ width: Double) -> (points: [CGPoint], height: Double) {
+        var points: [CGPoint] = [], x = 0.0, y = 0.0, line = 0.0
+        for subview in subviews {
+            let size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            if x > 0, x + size.width > width {
+                x = 0
+                y += line + lineGap
+                line = 0
+            }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + space
+            line = max(line, size.height)
+        }
+        return (points, y + line)
+    }
+}
+
+/// One word. The one being read is bright and stands out; those before it soften.
+struct Word: View, Equatable {
+    let text: String
+    /// 0 is being read now, 1 was just before, and so on. Nil when nothing is being read.
+    let age: Int?
+    let glow: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    nonisolated static func == (a: Word, b: Word) -> Bool {
+        a.text == b.text && a.age == b.age && a.glow == b.glow
+    }
+
+    var body: some View {
+        Text(text)
+            .opacity(age == nil || age == 0 ? 1 : age == 1 ? 0.9 : age == 2 ? 0.76 : 0.6)
+            .shadow(color: glow.opacity(age == 0 ? 0.9 : 0), radius: 5)
+            .scaleEffect(reduceMotion ? 1 : age == 0 ? 1.12 : age == 1 ? 1.04 : 1)
+            .offset(y: age == 0 && !reduceMotion ? -1 : 0)
+            .animation(.bouncy(duration: 0.32, extraBounce: 0.15), value: age)
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 7)))
+    }
+}
+
 /// Text that grows downwards. Once it's a few lines long, older lines move up and
 /// fade out at the top.
 struct FlowingText: View {
     let text: String
+    let isBeingRead: Bool
+    let glow: Color
+    var tallest = 84.0  // about four lines
     @State private var height = 0.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let tallest = 84.0  // about four lines
 
     private var hidden: Double { max(0, height - tallest) }
 
     var body: some View {
-        Text(text)
-            .font(.system(size: 15, weight: .medium))
-            .lineSpacing(4)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onGeometryChange(for: Double.self) { $0.size.height } action: { new in
-                withAnimation(reduceMotion || height == 0 ? nil : .smooth(duration: 0.45)) {
-                    height = new
-                }
+        let words = text.split(separator: " ")
+        WordLayout {
+            ForEach(words.indices, id: \.self) { index in
+                // Past the third, age makes no difference, so older words aren't redrawn.
+                Word(text: String(words[index]),
+                     age: isBeingRead ? min(3, words.count - 1 - index) : nil, glow: glow)
+                    .equatable()
             }
-            .offset(y: -hidden)
-            .frame(height: height == 0 ? nil : min(height, tallest), alignment: .top)
-            .mask {
-                LinearGradient(
-                    stops: [.init(color: .black.opacity(hidden > 0 ? 0 : 1), location: 0),
-                            .init(color: .black, location: 0.45)],
-                    startPoint: .top, endPoint: .bottom)
-            }
-            .padding(.vertical, 5)
+        }
+        .font(.system(size: 15, weight: .medium))
+        .animation(.smooth(duration: 0.25), value: words.count)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: Double.self) { $0.size.height } action: { new in
+            withAnimation(reduceMotion || height == 0 ? nil : .smooth(duration: 0.45)) { height = new }
+        }
+        .offset(y: -hidden)
+        .frame(height: height == 0 ? nil : min(height, tallest), alignment: .top)
+        .padding(.horizontal, 8)  // room for words to stand out
+        .mask {
+            LinearGradient(
+                stops: [.init(color: .black.opacity(hidden > 0 ? 0 : 1), location: 0),
+                        .init(color: .black, location: 0.45)],
+                startPoint: .top, endPoint: .bottom)
+                .padding(.vertical, hidden > 0 ? 0 : -5)
+                .padding(.bottom, -5)
+        }
+        .padding(.horizontal, -8)
+        .padding(.vertical, 5)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
     }
 }
 
 struct Pill: View {
     @ObservedObject var state: PillState
     let stop: () -> Void
+    let send: (String) -> Bool
     let open: () -> Void
     @State private var answerHeight = 0.0
+    @State private var draft = ""
+    @FocusState private var isFocused: Bool
     @AppStorage("tint") private var tint = Tint.clear
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -236,73 +313,113 @@ struct Pill: View {
     private var shown: Bool { state.phase != .hidden }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             summary
-            if state.isExpanded { details }
+            if state.isExpanded {
+                details
+            } else if state.isHovered || !state.full.isEmpty {
+                Button { state.expand() } label: {
+                    Label("Show more", systemImage: "chevron.down")
+                        .frame(maxWidth: .infinity).frame(height: 24)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(Springy())
+                .font(.system(size: 12, weight: .semibold))
+                .opacity(0.75)
+                .transition(.opacity)
+            }
         }
         .padding(.leading, 14)
         .padding(.trailing, 6)
         .padding(.vertical, 6)
         .frame(width: 350)
         .frame(minHeight: 42)
-        .pane(radius: 21, color: accent)
+        .pane(radius: 21, .alone)
         .overlay {  // lights up too, for people who turn animations down
             RoundedRectangle(cornerRadius: 21, style: .continuous)
                 .fill(.white.opacity(state.isHovered ? 0.1 : 0)).allowsHitTesting(false)
         }
-        .contentShape(.rect(cornerRadius: 21, style: .continuous))
-        .onTapGesture(perform: click)
         .background(MouseWatcher { state.hover($0) })
-        .scaleEffect(state.isHovered && !reduceMotion ? 1.045 : 1, anchor: .topTrailing)
+        .tint(accent)
+        .scaleEffect(state.isHovered && !state.isExpanded && !reduceMotion ? 1.045 : 1,
+                     anchor: .topTrailing)
         .scaleEffect(shown || reduceMotion ? 1 : 0.6, anchor: .topTrailing)
         .offset(x: shown || reduceMotion ? 0 : 60, y: shown || reduceMotion ? 0 : -14)
         .opacity(shown ? 1 : 0)
-        .environment(\.colorScheme, .dark)  // white on dark in both modes, like Siri
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .accessibilityElement(children: .contain)
-        .accessibilityAction(named: state.isExpanded ? "Open the conversation" : "Show more", click)
+        .onExitCommand { state.expand(false) }
+        .onChange(of: draft) { _, text in state.isTyping = !text.isEmpty }
+        .onChange(of: shown) { _, shown in if !shown { draft = "" } }
     }
 
-    private func click() {
-        guard shown else { return }
-        if state.isExpanded {
-            state.close()
-            open()
-        } else {
-            state.expand()
-        }
-    }
-
-    /// What a click adds: the whole answer, and what Claude did for it.
+    /// The whole answer, what Claude did for it, and a place to type.
     private var details: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if !state.full.isEmpty {
+            if state.phase == .speaking {
+                FlowingText(text: state.text, isBeingRead: true, glow: accent, tallest: 190)
+            } else if !state.full.isEmpty {
                 ScrollView {
-                    answer.onGeometryChange(for: Double.self) { $0.size.height } action: {
-                        answerHeight = $0
-                    }
+                    Text(state.full).font(.system(size: 15, weight: .medium)).lineSpacing(4)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: Double.self) { $0.size.height } action: {
+                            answerHeight = $0
+                        }
                 }
                 .scrollIndicators(.never)
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(height: min(answerHeight, 230))
+                .frame(height: min(answerHeight, 190))
             }
-            ForEach(Array(state.actions.enumerated()), id: \.offset) { _, action in
-                Label(action, systemImage: "checkmark.circle").font(.system(size: 12)).lineLimit(2)
+            ForEach(Array(state.actions.suffix(3).enumerated()), id: \.offset) { _, action in
+                Label(action, systemImage: "checkmark.circle").font(.system(size: 12)).lineLimit(1)
+                    .quiet()
             }
-            Label("Click again to open the conversation", systemImage: "arrow.up.forward.app")
-                .font(.system(size: 12)).opacity(0.75)
+            HStack(spacing: 8) {
+                TextField("Type to Claude…", text: $draft)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 14))
+                    .focused($isFocused)
+                    .onSubmit(submit)
+                Button(action: submit) {
+                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 20))
+                        .foregroundStyle(accent)
+                }
+                .buttonStyle(Springy())
+                .disabled(draft.isEmpty)
+                .opacity(draft.isEmpty ? 0.4 : 1)
+                .accessibilityLabel("Send")
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 6)
+            .frame(height: 34)
+            .background(.primary.opacity(0.1), in: .capsule)
+            HStack {
+                Button {
+                    state.close()
+                    open()
+                } label: { Label("Open in Claude", systemImage: "arrow.up.forward.app") }
+                    .keyboardShortcut("o")
+                Spacer()
+                Button { state.expand(false) } label: { Label("Show less", systemImage: "chevron.up") }
+            }
+            .buttonStyle(Springy())
+            .font(.system(size: 12, weight: .semibold))
+            .opacity(0.75)
         }
-        .padding(.leading, 34)
-        .padding(.trailing, 10)
+        .padding(.leading, 4)
+        .padding(.trailing, 12)
         .padding(.bottom, 8)
-        .transition(.opacity.combined(with: .offset(y: -8)))
+        .transition(.opacity)
+        .onAppear { isFocused = true }
     }
 
-    private var answer: some View {
-        Text(state.full).font(.system(size: 14)).lineSpacing(4)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+    private func submit() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty, send(text) { draft = "" }
+        isFocused = true
     }
 
     private var summary: some View {
@@ -310,15 +427,16 @@ struct Pill: View {
             LivingLogo(phase: state.phase, level: state.level)
                 .foregroundStyle(Color.claudeOrange)
                 .frame(width: 22, height: 22)
-            FlowingText(text: headline)
-                .id(state.isExpanded ? -1 : state.turn)  // new words slide in as the old ones leave
+            FlowingText(text: headline, isBeingRead: state.phase == .speaking && !state.isExpanded,
+                        glow: accent)
+                // New words slide in as the old ones leave.
+                .id(state.isExpanded ? "open" : "\(state.turn)")
                 .transition(reduceMotion ? .opacity : .asymmetric(
                     insertion: .offset(y: 16).combined(with: .opacity),
                     removal: .offset(y: -16).combined(with: .opacity)
                         .animation(.easeOut(duration: 0.12))))
             if state.phase == .listening {
                 VoiceBars(levels: state.levels)
-                    .foregroundStyle(.white)
                     .transition(.scale(scale: 0.4).combined(with: .opacity))
             }
             badge
@@ -333,19 +451,20 @@ struct Pill: View {
     private var badge: some View {
         Button { state.phase == .resting ? state.close() : stop() } label: {
             ZStack {
-                Circle().fill(.white.opacity(0.35))
+                Circle().fill(accent.opacity(0.35))
                     .scaleEffect(reduceMotion ? 1 : 1 + state.level * 0.45)
-                Circle().fill(.white)
+                Circle().fill(accent)
                 Image(systemName: symbol)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color(red: 0.36, green: 0.16, blue: 0.12))
+                    .foregroundStyle(.white)
                     .contentTransition(.symbolEffect(.replace))
             }
             .frame(width: 30, height: 30)
         }
         .buttonStyle(Springy())
         .disabled(state.phase != .speaking && state.phase != .resting)
-        .accessibilityLabel(state.phase == .speaking ? "Stop talking" : state.phase == .resting ? "Close" : "Listening")
+        .accessibilityLabel(state.phase == .speaking ? "Stop talking"
+            : state.phase == .resting ? "Close" : "Listening")
     }
 
     private var symbol: String {
@@ -385,34 +504,51 @@ final class ClickableView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// Holds the pill in a see-through panel above other windows. It never takes the
-/// keyboard away from the app in use.
+/// Only takes the keyboard while there is somewhere to type.
+final class PillWindow: NSPanel {
+    var takesKeyboard = false
+    override var canBecomeKey: Bool { takesKeyboard }
+}
+
+/// Holds the pill in a see-through panel above other windows. It leaves the keyboard
+/// with the app in use, until someone clicks Show more.
 @MainActor
 final class PillPanel {
-    private let panel: NSPanel
+    private let panel: PillWindow
     private let state: PillState
     private var watching: Set<AnyCancellable> = []
 
-    init(state: PillState, stop: @escaping () -> Void, open: @escaping () -> Void) {
+    init(state: PillState, stop: @escaping () -> Void, send: @escaping (String) -> Bool,
+         open: @escaping () -> Void) {
         self.state = state
-        panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 420, height: 150),
+        panel = PillWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 420, height: 170),
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.appearance = NSAppearance(named: .darkAqua)
         panel.hidesOnDeactivate = false
-        panel.contentView = ClickableView(rootView: Pill(state: state, stop: stop, open: open))
+        panel.contentView = ClickableView(rootView: Pill(state: state, stop: stop, send: send, open: open))
         state.$phase.removeDuplicates().sink { [weak self] phase in
             if phase == .hidden { self?.closeSoon() } else { self?.open() }
         }
         .store(in: &watching)
         // Only as tall as needed, to stay out of the way of what's underneath.
-        state.$isExpanded.removeDuplicates().sink { [weak self] in self?.resize(to: $0 ? 480 : 150) }
+        state.$isExpanded.removeDuplicates().sink { [weak self] in self?.expanded($0) }
             .store(in: &watching)
+    }
+
+    private func expanded(_ open: Bool) {
+        resize(to: open ? 480 : 170)
+        panel.takesKeyboard = open
+        if open {
+            panel.makeKey()
+        } else if panel.isKeyWindow {
+            panel.orderOut(nil)  // gives the keyboard back to the app in use
+            if state.phase != .hidden { panel.orderFrontRegardless() }
+        }
     }
 
     private func resize(to height: Double) {

@@ -118,6 +118,13 @@ final class Engine: ObservableObject {
         try? input?.fileHandleForWriting.write(contentsOf: Data("stop\n".utf8))
     }
 
+    /// Sends something typed in the pill. False if the assistant isn't running.
+    func ask(_ text: String) -> Bool {
+        guard let input, status.isRunning, status != .loading else { return false }
+        let line = text.split(whereSeparator: \.isNewline).joined(separator: " ")
+        return (try? input.fileHandleForWriting.write(contentsOf: Data("ask \(line)\n".utf8))) != nil
+    }
+
     /// Opens the conversation in Claude Code. False if there isn't one to open.
     func openSession() -> Bool {
         guard let session else { return false }

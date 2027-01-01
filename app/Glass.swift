@@ -76,12 +76,17 @@ struct WindowBackground: View {
     }
 }
 
-/// A floating pane of clear glass that holds text. A light wash of the window colour
-/// keeps the text readable; "frost" is how strong it is, from 0 to 1.
+/// A floating pane that holds text. A light wash of the window colour keeps the text
+/// readable; "frost" is how strong it is, from 0 to 1.
 struct Pane: ViewModifier {
+    enum Kind {
+        case glass  // real glass, for what stays still
+        case light  // looks much the same but is far cheaper to draw, for what scrolls
+        case alone  // the pill, which has no window behind it and needs more wash
+    }
+
     let radius: CGFloat
-    /// A stronger colour of its own, for the pill. Others follow the settings.
-    var color: Color?
+    let kind: Kind
     @AppStorage("tint") private var tint = Tint.clear
     @AppStorage("frost") private var frost = Pane.defaultFrost
     static let defaultFrost = 0.4
@@ -89,28 +94,38 @@ struct Pane: ViewModifier {
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26, *) {
-            content.glassEffect(
-                .clear.tint(wash.opacity(color == nil ? frost : 0.62)).interactive(),
-                in: .rect(cornerRadius: radius, style: .continuous))
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            switch kind {
+            case .light:
+                content.background {
+                    shape.fill(wash.opacity(frost))
+                        .overlay(shape.strokeBorder(
+                            LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.14)],
+                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                }
+            case .glass:
+                content.glassEffect(.clear.tint(wash.opacity(frost)), in: shape)
+            case .alone:
+                content.glassEffect(.regular.tint(wash.opacity(min(0.9, frost + 0.2))), in: shape)
+            }
         } else {
-            content.glass(color ?? tint.color, radius: radius)
+            content.glass(tint.color, radius: radius)
         }
         #else
-        content.glass(color ?? tint.color, radius: radius)
+        content.glass(tint.color, radius: radius)
         #endif
     }
 
     @available(macOS 15, *)
     private var wash: Color {
         let base = Color(nsColor: .windowBackgroundColor)
-        if let color { return Color.black.mix(with: color, by: 0.38) }
         return tint.color.map { base.mix(with: $0, by: 0.35) } ?? base
     }
 }
 
 extension View {
-    func pane(radius: CGFloat, color: Color? = nil) -> some View {
-        modifier(Pane(radius: radius, color: color))
+    func pane(radius: CGFloat, _ kind: Pane.Kind = .glass) -> some View {
+        modifier(Pane(radius: radius, kind: kind))
     }
 
     /// Quieter than normal text, but still readable over glass.
@@ -197,15 +212,20 @@ struct BehindWindowBlur: NSViewRepresentable {
 struct EdgeFade: ViewModifier {
     static let space = "edge fade"
     private let reach: CGFloat = 36
-    @State private var content = CGRect.zero
+    // Only these are kept, so nothing is redone while scrolling through the middle.
+    @State private var above = 0.0
+    @State private var below = 0.0
 
     func body(content view: Content) -> some View {
         GeometryReader { outer in
-            let above = min(1, max(0, -content.minY / reach))
-            let below = min(1, max(0, (content.maxY - outer.size.height) / reach))
             view
                 .coordinateSpace(name: Self.space)
-                .onPreferenceChange(ScrolledFrame.self) { content = $0 }
+                .onPreferenceChange(ScrolledFrame.self) { content in
+                    let top = min(1, max(0, -content.minY / reach))
+                    let bottom = min(1, max(0, (content.maxY - outer.size.height) / reach))
+                    if top != above { above = top }
+                    if bottom != below { below = bottom }
+                }
                 .mask {
                     VStack(spacing: 0) {
                         LinearGradient(colors: [.black.opacity(1 - above), .black],

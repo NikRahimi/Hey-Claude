@@ -34,14 +34,14 @@ struct SettingsView: View {
                 }
             }
             ScrollView {
-                GlassGroup { VStack(spacing: 12) {
+                VStack(spacing: 12) {
                     switch page {
                     case .general: GeneralPage()
                     case .voice: VoicePage()
                     case .claude: ClaudePage()
                     case .activity: ActivityPage()
                     }
-                } }
+                }
                 .padding(.horizontal, 18)
                 .padding(.top, 12)
                 .padding(.bottom, 18)
@@ -145,7 +145,7 @@ struct Card<Content: View>: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .pane(radius: 24)
+        .pane(radius: 24, .light)
         .modifier(SpringIn(delay: delay))
     }
 }

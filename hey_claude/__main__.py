@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import queue
 import random
 import sys
 import threading
@@ -37,7 +38,9 @@ def emit_level(level: float) -> None:
     emit("level", str(level))
 
 
-def run_voice(speaker: Speaker, brain: Brain | CodeBrain | None) -> None:
+def run_voice(
+    speaker: Speaker, brain: Brain | CodeBrain | None, typed: queue.Queue[str]
+) -> None:
     """The main loop. Without a brain, it only reports what it hears."""
     from .audio import Microphone
     from .transcribe import Transcriber
@@ -45,7 +48,7 @@ def run_voice(speaker: Speaker, brain: Brain | CodeBrain | None) -> None:
     emit("status", "loading")
     transcribe = Transcriber()
 
-    with Microphone(is_muted=lambda: speaker.busy) as mic:
+    with Microphone(lambda: speaker.busy, lambda: not typed.empty()) as mic:
         emit("status", "listening")
         started, warned = time.monotonic(), False
         spotted = False
@@ -73,7 +76,8 @@ def run_voice(speaker: Speaker, brain: Brain | CodeBrain | None) -> None:
                 mic.flush()
                 emit("status", "listening")
                 continue
-            if audio is None:
+            command = take(typed)
+            if audio is None and not command:
                 # macOS sends pure silence when microphone access is off.
                 if not warned and mic.peak == 0 and time.monotonic() - started > 5:
                     warned = True
@@ -83,8 +87,9 @@ def run_voice(speaker: Speaker, brain: Brain | CodeBrain | None) -> None:
                         "Privacy & Security > Microphone.",
                     )
                 continue
-            transcript = transcribe(audio)
-            command = extract_command(transcript, settings.wake)
+            if not command:
+                transcript = transcribe(audio)
+                command = extract_command(transcript, settings.wake)
             if brain is None:
                 emit("heard", f"{'WAKE ' if command is not None else ''}{transcript}")
                 continue
@@ -96,7 +101,7 @@ def run_voice(speaker: Speaker, brain: Brain | CodeBrain | None) -> None:
                 speaker.chime()
                 mic.flush()
                 emit("status", "hearing")
-                command = hear(mic, transcribe, 8)
+                command = hear(mic, transcribe, 8, typed)
             while command:
                 emit("you", command)
                 emit("status", "thinking")
@@ -110,31 +115,44 @@ def run_voice(speaker: Speaker, brain: Brain | CodeBrain | None) -> None:
                 speaker.wait()
                 follow_up = config.current().follow_up
                 if not follow_up:
-                    break
+                    command = take(typed)
+                    continue
                 time.sleep(0.2)
                 mic.flush()
                 emit("follow_up", random.choice(FOLLOW_UPS))
-                command = hear(mic, transcribe, follow_up)
+                command = hear(mic, transcribe, follow_up, typed)
             spotted = True  # back to waiting, at the top of the loop
 
 
-def hear(mic, transcribe, seconds: float) -> str:
-    """One request, with or without the wake phrase. Empty if none came."""
-    if seconds <= 0:
+def take(typed: queue.Queue[str]) -> str:
+    """The oldest request typed in the pill. Empty if there is none."""
+    try:
+        return typed.get_nowait()
+    except queue.Empty:
         return ""
+
+
+def hear(mic, transcribe, seconds: float, typed: queue.Queue[str]) -> str:
+    """One request, with or without the wake phrase. Empty if none came."""
     audio = mic.listen(seconds, on_level=emit_level)
     if audio is None:
-        return ""
+        return take(typed)
     transcript = transcribe(audio)
     command = extract_command(transcript, config.current().wake)
     return transcript if command is None else command
 
 
-def follow_app(speaker: Speaker, start_over: list[Callable[[], None]]) -> None:
+def follow_app(
+    speaker: Speaker, start_over: list[Callable[[], None]], typed: queue.Queue[str]
+) -> None:
     """Take orders from the app. When it goes away, so do we."""
     for line in sys.stdin:
         if line.strip() == "stop":
             speaker.stop()
+        elif line.startswith("ask ") and line[4:].strip():
+            typed.put(line[4:].strip())
+            if not speaker.idle:
+                speaker.stop()  # they've moved on from the answer being read
         elif line.strip() == "new":
             for brain_starts_over in start_over:
                 brain_starts_over()
@@ -159,19 +177,20 @@ def main() -> None:
 
     speaker = Speaker()
     start_over: list[Callable[[], None]] = []  # filled in once there is a brain
+    typed: queue.Queue[str] = queue.Queue()
     if args.app:
         threading.Thread(
-            target=follow_app, args=[speaker, start_over], daemon=True
+            target=follow_app, args=[speaker, start_over, typed], daemon=True
         ).start()
     try:
         if args.listen_test:
-            run_voice(speaker, None)
+            run_voice(speaker, None, typed)
             return
         if config.current().brain == "code":
             # Claude Code finds music with its own web search.
             brain = CodeBrain(MacTools(speaker.say, find_music=lambda query: {}), speaker.say)
             start_over.append(brain.start_over)
-            run_text(brain, speaker) if args.text else run_voice(speaker, brain)
+            run_text(brain, speaker) if args.text else run_voice(speaker, brain, typed)
             return
         # Without a key, the SDK looks for ANTHROPIC_API_KEY or `ant auth login`.
         key = None
@@ -183,7 +202,7 @@ def main() -> None:
         if args.text:
             run_text(brain, speaker)
         else:
-            run_voice(speaker, brain)
+            run_voice(speaker, brain, typed)
     except (KeyboardInterrupt, EOFError):
         print("\nBye.")
 

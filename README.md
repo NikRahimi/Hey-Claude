@@ -68,9 +68,9 @@ Open them from the menu bar icon.
 - "Hey Claude, run my Good Night shortcut"
 
 A pill drops in at the top right when it hears its name, and moves with your voice. It stays
-while your mouse is on it. Click it to see the whole answer and what Claude did, and click
-again to carry on with that conversation in the Claude app, or in Terminal if you don't have
-it. With an API key, that opens **Activity** instead.
+while your mouse is on it. **Show more** opens it up, to read the whole answer and type to
+Claude. **Open in Claude** there carries on with that conversation in the Claude app, or in
+Terminal if you don't have it. With an API key, it opens **Activity** instead.
 
 You can also say just "Hey Claude", wait for the sound, then talk. After an answer
 you have 6 seconds to follow up without repeating the name.

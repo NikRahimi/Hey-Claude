@@ -83,9 +83,10 @@ grep -q '"status", "text": "listening"' "$work/events"
 
 echo "== The same through Claude Code"
 mkdir -p "$work/home"; echo '{"brain": "code"}' > "$work/home/settings.json"
-sleep 12 | HEY_CLAUDE_HOME="$work/home" "$python" -m hey_claude --app >"$work/events" 2>"$work/errors" || true
+(sleep 12; echo "ask hi there"; sleep 6) | HEY_CLAUDE_HOME="$work/home" "$python" -m hey_claude --app >"$work/events" 2>"$work/errors" || true
 cat "$work/events"; tail -3 "$work/errors"
 grep -q '"status", "text": "listening"' "$work/events"
+grep -q '"you", "text": "hi there"' "$work/events" && echo "ok typed request"
 if command -v claude >/dev/null; then [[ -f "$work/home/claude-code/tools.json" ]]; fi
 sleep 1; if pgrep -f "$work/home/claude-code" >/dev/null; then echo "BAD Claude Code was left running"; exit 1; fi
 echo ok

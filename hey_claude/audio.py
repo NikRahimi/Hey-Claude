@@ -97,8 +97,13 @@ class Segmenter:
 class Microphone:
     """Delivers utterances, and ignores audio while the assistant talks."""
 
-    def __init__(self, is_muted: Callable[[], bool]):
+    def __init__(
+        self,
+        is_muted: Callable[[], bool],
+        interrupted: Callable[[], bool] = lambda: False,
+    ):
         self.is_muted = is_muted
+        self.interrupted = interrupted  # True when something more urgent came in
         self.frames: queue.Queue[np.ndarray] = queue.Queue()
         self.segmenter = Segmenter()
         self.peak = 0.0
@@ -149,6 +154,9 @@ class Microphone:
         count = 0
         deadline = None if timeout is None else time.monotonic() + timeout
         while True:
+            if self.interrupted():
+                self.segmenter.reset()
+                return None
             if (
                 deadline is not None
                 and time.monotonic() > deadline

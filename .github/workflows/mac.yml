@@ -140,9 +140,11 @@ jobs:
           pkill -x HeyClaude; sleep 1; show general clear
           open "$app" --args -demo YES -demoSession 6f0e8a52-6f0c-4d8e-9a53-2f6f3a1b7c11
           sleep 8; screencapture -x "$shots/pill-before.png"; "$RUNNER_TEMP/mouse" $at; sleep 1; screencapture -x "$shots/pill-hover.png"
-          "$RUNNER_TEMP/mouse" $at click; sleep 11; screencapture -x "$shots/pill-open.png"
-          "$RUNNER_TEMP/mouse" $at click; sleep 8; screencapture -x "$shots/pill-session.png"
-          [ -f "$HOME/Library/Application Support/Hey Claude/updates/Open in Claude Code.command" ] && echo "ok clicking the pill opens the conversation" >> "$RUNNER_TEMP/log.txt" || echo "BAD clicking the pill did nothing" >> "$RUNNER_TEMP/log.txt"
+          sleep 12; screencapture -x "$shots/pill-rest.png"
+          "$RUNNER_TEMP/mouse" $((width - 200)) 166 click; sleep 2; "$RUNNER_TEMP/mouse" type "And tomorrow?"; sleep 1; screencapture -x "$shots/pill-open.png"
+          defaults write local.hey-claude tint blue; sleep 2; screencapture -x "$shots/pill-blue.png"; defaults write local.hey-claude tint clear
+          "$RUNNER_TEMP/mouse" open; sleep 8; screencapture -x "$shots/pill-session.png"
+          [ -f "$HOME/Library/Application Support/Hey Claude/updates/Open in Claude Code.command" ] && echo "ok the pill opens the conversation" >> "$RUNNER_TEMP/log.txt" || echo "BAD the pill did not open the conversation" >> "$RUNNER_TEMP/log.txt"
           pkill -x Terminal; "$RUNNER_TEMP/mouse" 300 500
           # Press Update for real, against a made-up newer version.
           git clone -q . "$RUNNER_TEMP/remote"; git -C "$RUNNER_TEMP/remote" checkout -q -B release
