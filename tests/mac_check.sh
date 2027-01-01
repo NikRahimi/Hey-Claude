@@ -71,6 +71,9 @@ assert used == [("afplay", True)] * 2 + [("say", True)], used
 print("ok")
 PY
 
+# The first start downloads the speech model, which can take longer than the check below.
+"$python" -c "from hey_claude.transcribe import Transcriber; Transcriber()" 2>/dev/null
+
 echo "== The app's background process starts, and stops when the app goes away"
 SECONDS=0
 sleep 12 | ANTHROPIC_API_KEY=unused "$python" -m hey_claude --app >"$work/events" 2>"$work/errors" || true
