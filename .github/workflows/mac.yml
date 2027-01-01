@@ -135,6 +135,7 @@ jobs:
           # Hover over the pill, click it, and click again to open the conversation.
           swiftc -o "$RUNNER_TEMP/mouse" tests/mouse.swift
           width=$(osascript -e 'tell application "Finder" to get item 3 of (get bounds of window of desktop)')
+          defaults write com.apple.universalaccess reduceMotion -bool false 2>> "$RUNNER_TEMP/log.txt"; sleep 1
           echo "reduced motion: $(osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion')" >> "$RUNNER_TEMP/log.txt"
           at="$((width - 200)) 68"; mkdir -p "$HOME/Library/Application Support/Hey Claude/claude-code"
           pkill -x HeyClaude; sleep 1; show general clear

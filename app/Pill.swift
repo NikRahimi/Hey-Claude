@@ -23,6 +23,7 @@ final class PillState: ObservableObject {
     @Published private(set) var isHovered = false
     /// True while there is unsent text, so that it isn't thrown away.
     var isTyping = false
+    var size = CGSize.zero  // of the pill itself
     private var leaving: Task<Void, Never>?
     private var reveal: Task<Void, Never>?
 
@@ -50,12 +51,18 @@ final class PillState: ObservableObject {
     }
 
     func hover(_ inside: Bool) {
+        guard inside != isHovered else { return }
         withAnimation(.bouncy(duration: 0.4, extraBounce: 0.25)) { isHovered = inside }
         leaving?.cancel()
-        guard !inside, phase == .resting, !isTyping else { return }
+        if !inside { leaveSoon() }
+    }
+
+    private func leaveSoon() {
+        leaving?.cancel()
+        guard phase == .resting, !isTyping else { return }
         leaving = Task {
             try? await Task.sleep(for: .seconds(isExpanded ? 8 : 0.6))
-            if !Task.isCancelled, !isTyping { close() }
+            if !Task.isCancelled, !isTyping, !isHovered, phase == .resting { close() }
         }
     }
 
@@ -96,7 +103,7 @@ final class PillState: ObservableObject {
         guard phase != .hidden, phase != .resting else { return }
         guard isHovered || isExpanded else { return close() }
         show(.resting, full.isEmpty ? nil : full)  // someone is reading it
-        if !isHovered { hover(false) }
+        if !isHovered { leaveSoon() }
     }
 
     func close() {
@@ -244,7 +251,7 @@ struct Word: View, Equatable {
     var body: some View {
         Text(text)
             .opacity(age == nil || age == 0 ? 1 : age == 1 ? 0.9 : age == 2 ? 0.76 : 0.6)
-            .shadow(color: glow.opacity(age == 0 ? 0.9 : 0), radius: 5)
+            .foregroundStyle(age == 0 ? AnyShapeStyle(glow) : AnyShapeStyle(.primary))
             .scaleEffect(reduceMotion ? 1 : age == 0 ? 1.12 : age == 1 ? 1.04 : 1)
             .offset(y: age == 0 && !reduceMotion ? -1 : 0)
             .animation(.bouncy(duration: 0.32, extraBounce: 0.15), value: age)
@@ -339,7 +346,7 @@ struct Pill: View {
             RoundedRectangle(cornerRadius: 21, style: .continuous)
                 .fill(.white.opacity(state.isHovered ? 0.1 : 0)).allowsHitTesting(false)
         }
-        .background(MouseWatcher { state.hover($0) })
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { state.size = $0 }
         .tint(accent)
         .scaleEffect(state.isHovered && !state.isExpanded && !reduceMotion ? 1.045 : 1,
                      anchor: .topTrailing)
@@ -477,28 +484,6 @@ struct Pill: View {
     }
 }
 
-/// Notices the mouse even though another app is in front.
-struct MouseWatcher: NSViewRepresentable {
-    let changed: (Bool) -> Void
-
-    final class Watcher: NSView {
-        var changed: ((Bool) -> Void)?
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            trackingAreas.forEach(removeTrackingArea)
-            addTrackingArea(NSTrackingArea(
-                rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                owner: self))
-        }
-        override func mouseEntered(with event: NSEvent) { changed?(true) }
-        override func mouseExited(with event: NSEvent) { changed?(false) }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }  // clicks go to the pill
-    }
-
-    func makeNSView(context: Context) -> Watcher { Watcher() }
-    func updateNSView(_ view: Watcher, context: Context) { view.changed = changed }
-}
-
 /// Takes clicks without needing one first to bring the window forward.
 final class ClickableView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -517,6 +502,7 @@ final class PillPanel {
     private let panel: PillWindow
     private let state: PillState
     private var watching: Set<AnyCancellable> = []
+    private var mouse: Timer?
 
     init(state: PillState, stop: @escaping () -> Void, send: @escaping (String) -> Bool,
          open: @escaping () -> Void) {
@@ -564,12 +550,27 @@ final class PillPanel {
         panel.setFrameOrigin(NSPoint(x: area.maxX - panel.frame.width,
                                      y: area.maxY - panel.frame.height))
         panel.orderFrontRegardless()
+        // Checking where the mouse is works whichever app is in front. Only while showing.
+        mouse = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkMouse() }
+        }
+    }
+
+    private func checkMouse() {
+        let frame = panel.frame, size = state.size
+        let pill = NSRect(x: frame.maxX - 14 - size.width, y: frame.maxY - 14 - size.height,
+                          width: size.width, height: size.height)
+        state.hover(state.phase != .hidden && pill.contains(NSEvent.mouseLocation))
     }
 
     private func closeSoon() {
         Task {
             try? await Task.sleep(for: .milliseconds(450))  // let it animate out
-            if state.phase == .hidden { panel.orderOut(nil) }
+            if state.phase == .hidden {
+                mouse?.invalidate()
+                mouse = nil
+                panel.orderOut(nil)
+            }
         }
     }
 }

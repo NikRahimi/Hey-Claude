@@ -129,7 +129,7 @@ extension View {
     }
 
     /// Quieter than normal text, but still readable over glass.
-    func quiet() -> some View { foregroundStyle(.primary.opacity(0.72)) }
+    func quiet() -> some View { foregroundStyle(.primary.opacity(0.84)) }
 }
 
 /// Buttons that squash when pressed and spring back.

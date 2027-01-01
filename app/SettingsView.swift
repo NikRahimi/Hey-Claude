@@ -275,8 +275,8 @@ struct WakeChoice: View {
             .contentShape(.rect(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(Springy())
-        .glass(selected ? tint.color ?? .claudeOrange : nil, strength: 0.45, radius: 16,
-               interactive: true)
+        .background(selected ? (tint.color ?? .claudeOrange).opacity(0.6) : .primary.opacity(0.08),
+                    in: .rect(cornerRadius: 16, style: .continuous))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
