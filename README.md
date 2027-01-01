@@ -27,6 +27,7 @@ earlier versions get frosted glass.
      into your Keychain. If you already use `ant auth login`, you don't need a key.
    - **Claude Code:** uses your own [Claude Code](https://code.claude.com/docs/en/setup) on
      this Mac, so there's no key. Install it, then type `claude` in Terminal and sign in.
+     It needs a paid Claude plan or a Console account.
 4. Allow the microphone when macOS asks. The first time Claude controls Music, Spotify or
    Reminders, macOS asks about that too.
 
