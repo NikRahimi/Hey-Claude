@@ -228,6 +228,7 @@ struct Pill: View {
     @ObservedObject var state: PillState
     let stop: () -> Void
     let open: () -> Void
+    @State private var answerHeight = 0.0
     @AppStorage("tint") private var tint = Tint.clear
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -245,6 +246,10 @@ struct Pill: View {
         .frame(width: 350)
         .frame(minHeight: 42)
         .pane(radius: 21, color: accent)
+        .overlay {  // lights up too, for people who turn animations down
+            RoundedRectangle(cornerRadius: 21, style: .continuous)
+                .fill(.white.opacity(state.isHovered ? 0.1 : 0)).allowsHitTesting(false)
+        }
         .contentShape(.rect(cornerRadius: 21, style: .continuous))
         .onTapGesture(perform: click)
         .background(MouseWatcher { state.hover($0) })
@@ -273,11 +278,14 @@ struct Pill: View {
     private var details: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !state.full.isEmpty {
-                ViewThatFits(in: .vertical) {
-                    answer
-                    ScrollView { answer }.scrollIndicators(.never)
+                ScrollView {
+                    answer.onGeometryChange(for: Double.self) { $0.size.height } action: {
+                        answerHeight = $0
+                    }
                 }
-                .frame(maxHeight: 230)
+                .scrollIndicators(.never)
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: min(answerHeight, 230))
             }
             ForEach(Array(state.actions.enumerated()), id: \.offset) { _, action in
                 Label(action, systemImage: "checkmark.circle").font(.system(size: 12)).lineLimit(2)
