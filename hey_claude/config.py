@@ -25,6 +25,7 @@ class Settings:
     wake: str = "hey_claude"  # or "claude", which answers to both
     follow_up: float = 6.0  # seconds; 0 is off
     chime: bool = True
+    brain: str = "api"  # or "code", to go through the user's own Claude Code
     speaker: str = "mac"  # or "elevenlabs"
     eleven_voice: str = "AaOhDHYJ1XLZk74lXhdE"  # an ElevenLabs voice id
     voice: str = ""  # a name from `say -v '?'`; empty is the Mac's default

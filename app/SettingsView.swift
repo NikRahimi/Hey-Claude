@@ -360,28 +360,74 @@ struct ClaudePage: View {
     @EnvironmentObject var engine: Engine
     @State private var key = ""
     @State private var problem: String?
+    @State private var code = ClaudeCode.State.checking
 
-    var body: some View {
-        Card(title: "API key", note: problem ?? (engine.hasKey
+    private var note: String {
+        if engine.settings.brain == "code" {
+            return "Runs the Claude Code on this Mac, with the account you signed in to there. "
+                + "It counts toward your Claude plan's limits."
+        }
+        return problem ?? (engine.hasKey
             ? "Saved in your Mac's Keychain."
-            : "Needed once. It comes from a Claude Console account, which is billed separately from the "
-                + "Claude app. It stays in your Mac's Keychain.")) {
-            if engine.hasKey {
-                HStack {
-                    Label("Key added", systemImage: "checkmark.circle.fill")
-                    Spacer()
-                    Button("Remove", role: .destructive) { engine.removeKey() }.glassButton()
-                }
-            } else {
-                HStack {
-                    SecureField("sk-ant-…", text: $key)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit(save)
-                    Button("Save", action: save).disabled(key.isEmpty).glassButton()
-                }
-                Link("Get a key", destination: URL(string: "https://platform.claude.com/settings/keys")!)
+            : "It comes from a Claude Console account, which is billed separately from the "
+                + "Claude app. It stays in your Mac's Keychain.")
+    }
+
+    @ViewBuilder private var codeOptions: some View {
+        HStack {
+            switch code {
+            case .checking: ProgressView().controlSize(.small)
+            case .ready: Label("Claude Code is ready", systemImage: "checkmark.circle.fill")
+            case .signedOut:
+                Label("Open Terminal, type claude, and sign in", systemImage: "terminal")
+            case .missing:
+                Link("Install Claude Code",
+                     destination: URL(string: "https://code.claude.com/docs/en/setup")!)
+            }
+            Spacer()
+            if code != .ready {
+                Button("Check again") { Task { await checkCode() } }.glassButton()
             }
         }
+    }
+
+    private func checkCode() async {
+        guard engine.settings.brain == "code" else { return }
+        code = .checking
+        code = await Task.detached { ClaudeCode.state() }.value
+        if code != .missing, !engine.status.isRunning, engine.status != .paused { engine.start() }
+    }
+
+    var body: some View {
+        Card(title: "Connect to Claude", note: note) {
+            Picker("Connect with", selection: $engine.settings.brain.animation(.bouncy)) {
+                Text("API key").tag("api")
+                Text("Claude Code").tag("code")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .onChange(of: engine.settings.brain) { engine.restart() }
+            if engine.settings.brain == "code" {
+                codeOptions
+            } else {
+                if engine.hasKey {
+                    HStack {
+                        Label("Key added", systemImage: "checkmark.circle.fill")
+                        Spacer()
+                        Button("Remove", role: .destructive) { engine.removeKey() }.glassButton()
+                    }
+                } else {
+                    HStack {
+                        SecureField("sk-ant-…", text: $key)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit(save)
+                        Button("Save", action: save).disabled(key.isEmpty).glassButton()
+                    }
+                    Link("Get a key", destination: URL(string: "https://platform.claude.com/settings/keys")!)
+                }
+            }
+        }
+        .task(id: engine.settings.brain) { await checkCode() }
         Card(title: "About you",
              note: "Claude writes every reply itself, and uses this to make them yours. It's sent "
                 + "with your requests.",

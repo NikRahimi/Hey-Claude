@@ -11,13 +11,14 @@ import anthropic
 
 from . import config, events, spotify
 from .brain import Brain
+from .code_brain import CodeBrain
 from .events import emit
 from .mac_tools import MacTools
 from .speech import Speaker
 from .wake import extract_command
 
 
-def run_text(brain: Brain, speaker: Speaker) -> None:
+def run_text(brain: Brain | CodeBrain, speaker: Speaker) -> None:
     print("Type a request. Ctrl+C to quit.")
     while True:
         text = input("> ").strip()
@@ -30,7 +31,7 @@ def emit_level(level: float) -> None:
     emit("level", str(level))
 
 
-def run_voice(speaker: Speaker, brain: Brain | None) -> None:
+def run_voice(speaker: Speaker, brain: Brain | CodeBrain | None) -> None:
     """The main loop. Without a brain, it only reports what it hears."""
     from .audio import Microphone
     from .transcribe import Transcriber
@@ -145,6 +146,11 @@ def main() -> None:
     try:
         if args.listen_test:
             run_voice(speaker, None)
+            return
+        if config.current().brain == "code":
+            # Claude Code finds music with its own web search.
+            brain = CodeBrain(MacTools(speaker.say, find_music=lambda query: {}), speaker.say)
+            run_text(brain, speaker) if args.text else run_voice(speaker, brain)
             return
         # Without a key, the SDK looks for ANTHROPIC_API_KEY or `ant auth login`.
         key = None

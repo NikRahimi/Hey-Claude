@@ -64,6 +64,15 @@ cat "$work/events"; tail -3 "$work/errors"
 grep -q '"status", "text": "listening"' "$work/events"
 (( SECONDS < 20 )) && echo ok
 
+echo "== The same through Claude Code"
+mkdir -p "$work/home"; echo '{"brain": "code"}' > "$work/home/settings.json"
+sleep 12 | HEY_CLAUDE_HOME="$work/home" "$python" -m hey_claude --app >"$work/events" 2>"$work/errors" || true
+cat "$work/events"; tail -3 "$work/errors"
+grep -q '"status", "text": "listening"' "$work/events"
+if command -v claude >/dev/null; then [[ -f "$work/home/claude-code/tools.json" ]]; fi
+sleep 1; if pgrep -f "$work/home/claude-code" >/dev/null; then echo "BAD Claude Code was left running"; exit 1; fi
+echo ok
+
 echo "== Updating"
 update="$HOME/Applications/Hey Claude.app/Contents/Resources/update.sh"
 git clone -q . "$work/remote"

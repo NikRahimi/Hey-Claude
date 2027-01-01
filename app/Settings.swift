@@ -14,6 +14,7 @@ struct Settings: Codable, Equatable {
     var wake = "hey_claude"
     var followUp = 6.0
     var chime = true
+    var brain = "api"  // or "code"
     var speaker = "mac"
     var elevenVoice = "AaOhDHYJ1XLZk74lXhdE"  // Caleb, in ElevenLabs.swift
     var voice = ""
@@ -107,6 +108,30 @@ struct APIKey: Sendable {
 
     func remove() {
         runTool("/usr/bin/security", ["delete-generic-password", "-s", service])
+    }
+}
+
+/// The user's own copy of Claude Code. Signing in happens there, never in this app.
+enum ClaudeCode {
+    enum State { case checking, missing, signedOut, ready }
+
+    /// The same places as find_claude in hey_claude/code_brain.py.
+    static var path: String? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin",
+                "\(home)/.claude/local", "\(home)/.npm-global/bin"]
+            .map { $0 + "/claude" }
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    static func state() -> State {
+        guard let path else { return .missing }
+        // Through env, because a copy installed with npm needs Node from the same folder.
+        let folder = (path as NSString).deletingLastPathComponent
+        let output = runTool("/usr/bin/env", [
+            "PATH=\(folder):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", path, "auth", "status",
+        ])
+        return output?.contains(/"loggedIn":\s*true/) == true ? .ready : .signedOut
     }
 }
 

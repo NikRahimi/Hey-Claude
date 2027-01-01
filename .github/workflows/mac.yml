@@ -27,6 +27,7 @@ jobs:
         shell: bash
         env:
           HEY_CLAUDE_PYTHON: python
+      - run: npm install -g --silent @anthropic-ai/claude-code && claude --version | tee -a "$RUNNER_TEMP/log.txt"
       - name: Unit tests and Mac checks, side by side
         run: |
           home="$HOME/Library/Application Support/Hey Claude"
@@ -120,6 +121,11 @@ jobs:
             pkill -x HeyClaude; sleep 1; show claude clear
             open "$app" --args -scrolled YES; sleep 4; screencapture -x "$shots/scrolled-$mode.png"
           done
+          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
+          code() { pkill -x HeyClaude; sleep 1; echo '{"brain": "code"}' > "$settings"; open "$app"; sleep 6; screencapture -x "$shots/$1.png"; }
+          code code-missing
+          npm install -g --silent @anthropic-ai/claude-code; mkdir -p ~/.local/bin; ln -sf "$(command -v claude)" ~/.local/bin/claude
+          code code-signed-out
           alive=0; grep -q "^BAD\|NOT RUNNING" "$RUNNER_TEMP/log.txt" && alive=1
           pgrep -lx HeyClaude >> "$RUNNER_TEMP/log.txt" || { alive=1; sleep 10; echo "APP NOT RUNNING" >> "$RUNNER_TEMP/log.txt"; }
           cat "$HOME"/Library/Logs/DiagnosticReports/HeyClaude* 2>/dev/null | head -c 9000 >> "$RUNNER_TEMP/log.txt"

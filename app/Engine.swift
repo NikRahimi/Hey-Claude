@@ -16,7 +16,7 @@ final class Engine: ObservableObject {
             case .hearing: "Go ahead…"
             case .thinking: "Thinking…"
             case .speaking: "Speaking"
-            case .needsKey: "Add your API key"
+            case .needsKey: "Connect to Claude"
             case .needsMicrophone: "Microphone is off"
             case .notInstalled: "Run setup again"
             case .failed: "Something went wrong"
@@ -72,7 +72,8 @@ final class Engine: ObservableObject {
         // `ant auth login` keeps its sign-in here; the SDK finds it by itself.
         let signIn = FileManager.default.homeDirectoryForCurrentUser
             .appending(path: ".config/anthropic")
-        guard hasKey || FileManager.default.fileExists(atPath: signIn.path) else {
+        let usesCode = settings.brain == "code"
+        guard usesCode ? ClaudeCode.path != nil : hasKey || FileManager.default.fileExists(atPath: signIn.path) else {
             status = .needsKey
             return
         }

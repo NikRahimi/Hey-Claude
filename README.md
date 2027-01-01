@@ -22,9 +22,11 @@ earlier versions get frosted glass.
    chmod +x setup.command && ./setup.command
    ```
 
-3. The app opens. On the **Claude** tab, paste an API key from
-   [platform.claude.com](https://platform.claude.com). It goes into your Keychain. If you
-   already use `ant auth login`, you don't need a key.
+3. The app opens. On the **Claude** tab, choose how to connect:
+   - **API key:** paste a key from [platform.claude.com](https://platform.claude.com). It goes
+     into your Keychain. If you already use `ant auth login`, you don't need a key.
+   - **Claude Code:** uses your own [Claude Code](https://code.claude.com/docs/en/setup) on
+     this Mac, so there's no key. Install it, then type `claude` in Terminal and sign in.
 4. Allow the microphone when macOS asks. The first time Claude controls Music, Spotify or
    Reminders, macOS asks about that too.
 
@@ -43,7 +45,7 @@ Open them from the menu bar icon.
 - **General:** respond to "Hey Claude" or just "Claude", follow-up time, sound, open at
   login, updates
 - **Voice:** voice, speed, and how accurate speech recognition is
-- **Claude:** API key, your name and what Claude should know about you, tone, model, quick or careful answers, what it may do
+- **Claude:** API key or Claude Code, your name and what Claude should know about you, tone, model, quick or careful answers, what it may do
 - **Look:** glass tint, and how clear the glass is
 - **Activity:** what it heard, said and did since it was opened
 
@@ -88,6 +90,11 @@ own voices, which other apps can't use.
   was said.
 - API use is billed to your Claude Console account, separately from normal use of the
   Claude app. Web searches cost extra. Set a spend limit in the Console.
+- With Claude Code, your requests go through the program Anthropic ships, unchanged, with the
+  account you signed in to there, and count toward that account's limits. Hey Claude never
+  sees the sign-in. It gives Claude Code web search and the tools below, and nothing else: no
+  files and no commands. With web search off, it can't look up particular music.
+  Anthropic's [terms](https://code.claude.com/docs/en/legal-and-compliance) apply to your use.
 - If you choose an ElevenLabs voice, the text of Claude's replies goes to ElevenLabs and
   uses your credits there. With a Mac voice it stays on your Mac.
 - Claude Opus 5.6 needs 30-day data retention on the API.
