@@ -279,3 +279,132 @@ def test_mac_voice_takes_over_when_offline(eleven, monkeypatch):
     eleven.speaker.say("Hello.")
     eleven.speaker.wait()
     assert eleven.played == [("say", "Hello.")]
+
+
+@pytest.fixture(scope="module")
+def pronounce():
+    from hey_claude.builtin_voice import Pronouncer
+
+    return Pronouncer()
+
+
+def test_built_in_voice_says_every_word(pronounce):
+    said = pronounce("Playing Bohemian Rhapsody by Zylofranz, from Nik's playlist.")
+    assert len(said.split()) == 8 and "nˈɪks" in said and said.endswith(".")
+    assert pronounce("Beyoncé (live) — “Halo”!").endswith("!")
+    assert pronounce("👍 ") == ""
+
+
+def test_built_in_voice_uses_only_sounds_it_knows(pronounce):
+    # Kokoro's own list, from tokens.txt.
+    known = set(";:,.!?—…\"()“” AIOQSTWYᵊabcdefhijklmnopqrstuvwxyzɑɐɒæβɔɕçɖðʤəɚɛɜɟɡɥɨɪʝɯ"
+                "ɰŋɳɲɴøɸθœɹɾɻʁɽʂʃʈʧʊʋʌɣɤχʎʒʔˈˌː")
+    text = (
+        "The better bottle of water, button and all, isn't here; there are chairs, poor boys, "
+        "joyful churches, loud bird songs, little fires, a tour & 25% off. Is 9:30 PM OK? "
+        "Loch Ness, Llanelli, Señor Muñoz, naïve façade, uh-oh, GPT-5, NASA, 3.5 km."
+    )
+    assert not set(pronounce(text)) - known
+
+
+@pytest.mark.parametrize(
+    "written, spoken",
+    [
+        ("It costs $4.50.", "It costs 4 dollars 50."),
+        ("$1 or £1,200", "1 dollar or 1,200 pounds"),
+        ("about $3.5 billion", "about $3.5 billion"),
+        ("€2 million", "2 million euros"),
+        ("Dr. Smith vs. Mr. Lee", "Dr Smith vs Mr Lee"),
+        ("It's 38°F, or 3 °C.", "It's 38 degrees, or 3 degrees."),
+        ("Done! 🎉", "Done! "),
+    ],
+)
+def test_built_in_voice_reads_signs(written, spoken):
+    from hey_claude.builtin_voice import tidy
+
+    assert tidy(written) == spoken
+
+
+def make_archive(path, names):
+    import io
+    import tarfile
+
+    with tarfile.open(path, "w:bz2") as tar:
+        for name in names:
+            data = bytes(54 * 4 * 2) if name.endswith("voices.bin") else b"x"
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return path.read_bytes()
+
+
+@pytest.mark.parametrize("problem", [None, "damaged", "missing"])
+def test_voice_download(tmp_path, monkeypatch, problem):
+    import contextlib
+    import hashlib
+
+    import httpx
+    from hey_claude import builtin_voice as b
+
+    names = [f"kokoro/{name}" for name in b.FILES] + ["kokoro/other", "kokoro/deep/tokens.txt"]
+    if problem == "missing":
+        names.remove("kokoro/tokens.txt")
+    data = make_archive(tmp_path / "a", names)
+
+    @contextlib.contextmanager
+    def stream(*_, **__):
+        yield httpx.Response(200, content=data, request=httpx.Request("GET", b.URL))
+
+    monkeypatch.setattr(b.httpx, "stream", stream)
+    monkeypatch.setattr(b, "FOLDER", tmp_path / "voice" / "kokoro")
+    if problem != "damaged":
+        monkeypatch.setattr(b, "SHA256", hashlib.sha256(data).hexdigest())
+    if problem:
+        with pytest.raises(OSError, match=problem):
+            b.install()
+        assert not b.is_installed()
+    else:
+        b.install()
+        assert b.is_installed()
+        assert {p.name for p in b.FOLDER.iterdir()} == b.FILES
+    assert len(list((tmp_path / "voice").iterdir())) == (0 if problem else 1)
+
+
+def test_blend_is_half_of_each(tmp_path):
+    import numpy as np
+    from hey_claude import builtin_voice as b
+
+    voices = np.arange(b.SPEAKERS * 3, dtype=np.float32).reshape(b.SPEAKERS, 3)
+    voices.tofile(tmp_path / "v")
+    b.blend(tmp_path / "v")
+    after = np.fromfile(tmp_path / "v", np.float32).reshape(b.SPEAKERS, 3)
+    assert (after[b.BLEND] == (voices[26] + voices[16]) / 2).all()
+    assert (np.delete(after, b.BLEND, 0) == np.delete(voices, b.BLEND, 0)).all()
+
+
+def test_mac_voice_fills_in_while_the_voice_downloads(eleven, monkeypatch, tmp_path):
+    from hey_claude import builtin_voice, config
+
+    mine = config.Settings()  # the built-in voice is the default
+    monkeypatch.setattr(config, "current", lambda: mine)
+    monkeypatch.setattr(builtin_voice, "FOLDER", tmp_path / "none")
+    monkeypatch.setattr(builtin_voice, "install", lambda: None)
+    for text in ("One.", "Two."):
+        eleven.speaker.say(text)
+    eleven.speaker.wait()
+    assert eleven.played == [("say", "One."), ("say", "Two.")]
+    problems = [text for kind, text in eleven.events if kind == "problem"]
+    assert problems == ["Using the Mac voice for now: the built-in voice is still downloading."]
+
+
+def test_app_and_engine_agree_on_voices():
+    import re
+    from pathlib import Path
+
+    from hey_claude import builtin_voice, config
+
+    app = Path(__file__).parents[1] / "app"
+    listed = re.findall(r'BuiltInVoice\(id: "(\w+)"', (app / "SettingsView.swift").read_text("utf-8"))
+    assert set(listed) == set(builtin_voice.VOICES)
+    assert {p.stem for p in (app / "voices").glob("*.mp3")} == set(listed)
+    assert config.Settings().builtin_voice in listed

@@ -1,3 +1,4 @@
+import AVFoundation
 import ServiceManagement
 import SwiftUI
 
@@ -290,25 +291,51 @@ struct WakeChoice: View {
     }
 }
 
+/// Matches VOICES in hey_claude/builtin_voice.py. The samples are in app/voices.
+struct BuiltInVoice: Identifiable {
+    let id: String
+    let name: String
+
+    static let all = [
+        BuiltInVoice(id: "blend", name: "Light British blend"),
+        BuiltInVoice(id: "george", name: "George (British)"),
+        BuiltInVoice(id: "fable", name: "Fable (British)"),
+        BuiltInVoice(id: "daniel", name: "Daniel (British)"),
+        BuiltInVoice(id: "lewis", name: "Lewis (British)"),
+        BuiltInVoice(id: "emma", name: "Emma (British)"),
+    ]
+}
+
 struct VoicePage: View {
     @EnvironmentObject var engine: Engine
     @State private var voices: [Voice] = []
-    private var lifelike: Bool { engine.settings.speaker == "elevenlabs" }
+    @State private var sample: AVAudioPlayer?
 
     var body: some View {
         Card(title: "Claude's voice",
-             note: lifelike
+             note: engine.settings.speaker == "builtin"
+                ? "Free, and made on your Mac, so what Claude says isn't sent to a voice service."
+                : engine.settings.speaker == "elevenlabs"
                 ? "The text of each reply goes to ElevenLabs, and uses your credits there, as does "
                     + "trying an accent. If it can't answer, your Mac's voice takes over. The key stays in your Keychain."
                 : "For more natural voices, open System Settings > Accessibility > Spoken Content, "
                     + "then System Voice > Manage Voices, and download a Premium one.") {
             Picker("Speak with", selection: $engine.settings.speaker.animation(.bouncy)) {
-                Text("Mac voice").tag("mac")
+                Text("Built in").tag("builtin")
+                Text("Mac voice").tag("system")
                 Text("ElevenLabs").tag("elevenlabs")
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            if lifelike {
+            if engine.settings.speaker == "builtin" {
+                Row(label: "Voice") {
+                    Picker("Voice", selection: $engine.settings.builtinVoice) {
+                        ForEach(BuiltInVoice.all) { Text($0.name).tag($0.id) }
+                    }
+                    .frame(maxWidth: 260, alignment: .trailing)
+                    .onChange(of: engine.settings.builtinVoice) { playSample() }
+                }
+            } else if engine.settings.speaker == "elevenlabs" {
                 ElevenLabsOptions()
             } else {
                 Row(label: "Voice") {
@@ -328,7 +355,11 @@ struct VoicePage: View {
                 }
                 .fixedSize()
             }
-            if !lifelike { Button("Preview", action: preview).glassButton() }
+            switch engine.settings.speaker {
+            case "builtin": Button("Play sample", action: playSample).glassButton()
+            case "system": Button("Preview", action: preview).glassButton()
+            default: EmptyView()
+            }
         }
         .task {
             voices = await Task.detached { Voice.installed() }.value
@@ -345,6 +376,14 @@ struct VoicePage: View {
                 .fixedSize()
             }
         }
+    }
+
+    private func playSample() {
+        guard let file = Bundle.main.url(
+            forResource: engine.settings.builtinVoice, withExtension: "mp3", subdirectory: "voices")
+        else { return }
+        sample = try? AVAudioPlayer(contentsOf: file)
+        sample?.play()
     }
 
     private func preview() {

@@ -24,7 +24,7 @@ mkdir -p "$stage" "$HOME/Applications"
 
 # The Python packages, unless they are the same as before.
 if ! cmp -s requirements.txt "$home/requirements.txt" ||
-   ! "$home/venv/bin/python" -c "import anthropic, faster_whisper, sounddevice" 2>/dev/null; then
+   ! "$home/venv/bin/python" -c "import anthropic, faster_whisper, sounddevice, sherpa_onnx" 2>/dev/null; then
   # Python may be outside the short PATH that apps get.
   frameworks=/Library/Frameworks/Python.framework/Versions
   export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"
@@ -50,12 +50,19 @@ if ! cmp -s requirements.txt "$home/requirements.txt" ||
 fi
 
 # The app, unless it is the same as before. Keeping it also keeps its permissions.
-fingerprint="$(cat app/* | shasum | cut -d' ' -f1)"
+fingerprint="$(cat app/*(.) app/voices/* | shasum | cut -d' ' -f1)"
 if [[ ! -d "$app" || "$fingerprint" != "$(cat "$home/app-fingerprint" 2>/dev/null)" ]]; then
   echo "Building the app..."
   zsh app/build.sh "$stage"
 fi
 cp -R hey_claude "$stage/hey_claude"
+
+# Claude's built-in voice, once. If it fails, the assistant tries again later.
+if [[ ! -d "$home/voice" ]]; then echo "Downloading Claude's voice (130 MB)..."; fi
+python="$home/venv/bin/python"
+if [[ -d "$stage/venv" ]]; then python="$stage/venv/bin/python"; fi
+PYTHONPATH="$stage" "$python" -m hey_claude.builtin_voice 2>/dev/null ||
+  echo "That didn't work. Hey Claude will use the Mac's voice and try again later."
 
 version="$(cat version.txt)"
 if [[ "$version" == *Format* ]]; then  # a git checkout, not a download

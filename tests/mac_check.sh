@@ -57,6 +57,40 @@ assert used == [("afplay", True)] * 2 + [("say", True)], used
 print("ok")
 PY
 
+echo "== The built-in voice speaks clearly, and quickly"
+"$python" - <<'PY'
+import subprocess, time, wave
+import numpy as np
+from hey_claude import builtin_voice, config, speech
+from hey_claude.transcribe import Transcriber
+hear = Transcriber()  # loaded first, as in the app
+start = time.monotonic(); voice = builtin_voice.BuiltInVoice(); voice.prepare()
+print("voice loaded in", round(time.monotonic() - start, 1), "s")
+wrong = 0
+for name in builtin_voice.VOICES:
+    config.current = lambda: config.Settings(builtin_voice=name)
+    for text, words in (("Sure! Playing Billie Eilish now.", ("billi", "now")),
+                        ("It's 38 degrees in Boston, and it costs $4.50.", ("38", "boston", "50"))):
+        start = time.monotonic(); path = voice.fetch(text); took = time.monotonic() - start
+        with wave.open(str(path)) as file:
+            sound = np.frombuffer(file.readframes(file.getnframes()), np.int16) / 32768
+        long = len(sound) / 24000
+        n = len(sound) * 2 // 3
+        heard = hear(np.interp(np.arange(n) * 1.5, np.arange(len(sound)), sound).astype(np.float32))
+        good = all(word in heard.lower().replace("y", "i") or word in heard.lower() for word in words)
+        wrong += not good; path.unlink()
+        print("ok " if good else "BAD", name, f"{took:.1f} s for {long:.1f} s of speech, volume {np.sqrt(np.mean(sound**2)):.2f}:", heard)
+config.current = lambda: config.Settings()
+used, play = [], speech.Speaker._play
+def watch(self, command, text=""):
+    worked = play(self, command, text); used.append((command[0], worked)); return worked
+speech.Speaker._play = watch
+speaker = speech.Speaker(); speaker.say("One. "); speaker.say("Two."); speaker.wait()
+print(used)
+assert used == [("afplay", True)] * 2 and not wrong
+print("ok")
+PY
+
 echo "== The app's background process starts, and stops when the app goes away"
 SECONDS=0
 sleep 12 | ANTHROPIC_API_KEY=unused "$python" -m hey_claude --app >"$work/events" 2>"$work/errors" || true

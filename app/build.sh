@@ -11,6 +11,7 @@ bundle="$work/Hey Claude.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources" "$output"
 cp Info.plist "$bundle/Contents/Info.plist"
 cp claude-logo.svg update.sh Assets.car "$bundle/Contents/Resources/"
+cp -R voices "$bundle/Contents/Resources/voices"
 
 swiftc -O -swift-version 5 -enable-bare-slash-regex -parse-as-library \
   -target "$(uname -m)-apple-macos14.0" \

@@ -25,7 +25,8 @@ class Settings:
     wake: str = "hey_claude"  # or "claude", which answers to both
     follow_up: float = 6.0  # seconds; 0 is off
     chime: bool = True
-    speaker: str = "mac"  # or "elevenlabs"
+    speaker: str = "builtin"  # or "system" for the Mac's voice, or "elevenlabs"
+    builtin_voice: str = "blend"  # one of VOICES in builtin_voice.py
     eleven_voice: str = "AaOhDHYJ1XLZk74lXhdE"  # an ElevenLabs voice id
     voice: str = ""  # a name from `say -v '?'`; empty is the Mac's default
     rate: float = 0.0  # words per minute; 0 is the voice's own speed

@@ -14,7 +14,8 @@ struct Settings: Codable, Equatable {
     var wake = "hey_claude"
     var followUp = 6.0
     var chime = true
-    var speaker = "mac"
+    var speaker = "builtin"
+    var builtinVoice = "blend"
     var elevenVoice = "AaOhDHYJ1XLZk74lXhdE"  // Caleb, in ElevenLabs.swift
     var voice = ""
     var rate = 0.0
@@ -38,8 +39,11 @@ struct Settings: Codable, Equatable {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         guard let whole = try? JSONSerialization.data(withJSONObject: merged),
-              let settings = try? decoder.decode(Settings.self, from: whole)
+              var settings = try? decoder.decode(Settings.self, from: whole)
         else { return Settings() }
+        if !["builtin", "system", "elevenlabs"].contains(settings.speaker) {
+            settings.speaker = "builtin"  // as the Python side does
+        }
         return settings
     }
 

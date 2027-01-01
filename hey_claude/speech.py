@@ -7,8 +7,7 @@ import subprocess
 import threading
 from concurrent.futures import Future, ThreadPoolExecutor
 
-from . import config
-from .elevenlabs import ElevenLabs, Unavailable
+from . import builtin_voice, config, elevenlabs
 from .events import emit
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -44,10 +43,15 @@ class Speaker:
         self.enabled = shutil.which("say") is not None
         self.queue: queue.Queue[tuple[str, Future | None]] = queue.Queue()
         self.playing: subprocess.Popen | None = None
-        self.elevenlabs = ElevenLabs()
+        self.makers = {
+            "builtin": builtin_voice.BuiltInVoice(),
+            "elevenlabs": elevenlabs.ElevenLabs(),
+        }
         # Sentences are fetched while earlier ones play, so there are no gaps.
         self.fetcher = ThreadPoolExecutor(max_workers=2)
         self.before = ""  # the sentence before, if it's part of the same answer
+        if self.enabled and self._maker() is self.makers["builtin"]:
+            self.fetcher.submit(self.makers["builtin"].prepare)
         self.stopped = False  # True drops speech until the next request
         self.idle = False  # True when no conversation is going on
         threading.Thread(target=self._run, daemon=True).start()
@@ -56,14 +60,21 @@ class Speaker:
     def busy(self) -> bool:
         return self.queue.unfinished_tasks > 0
 
+    def _maker(self):
+        """What turns text into sound files, or None for the Mac's own voice."""
+        speaker = config.current().speaker
+        if speaker == "system":
+            return None
+        return self.makers.get(speaker, self.makers["builtin"])
+
     def say(self, text: str) -> None:
         text = clean_for_speech(text)
         if not text or self.stopped:
             return
         sound = None
-        if self.enabled and config.current().speaker == "elevenlabs":
+        if self.enabled and (maker := self._maker()):
             before = self.before if self.busy else ""
-            sound = self.fetcher.submit(self.elevenlabs.fetch, text, before)
+            sound = self.fetcher.submit(maker.fetch, text, before)
         self.before = text
         self.queue.put((text, sound))
 
@@ -101,7 +112,7 @@ class Speaker:
         if sound and not (self.stopped and sound.cancel()):
             try:
                 file = sound.result()
-            except Unavailable as reason:
+            except (elevenlabs.Unavailable, builtin_voice.Unavailable) as reason:
                 if str(reason):
                     emit("problem", f"Using the Mac voice for now: {reason}.")
         try:

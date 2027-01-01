@@ -71,7 +71,13 @@ can't see your Liked Songs or private playlists. Finding a song takes one web se
 **HomeKit and anything else:** make a Shortcut for it in the Shortcuts app. Claude can
 run any Shortcut you have by name.
 
-**A more human voice:** on the **Voice** tab, choose ElevenLabs, paste a key from
+**Claude's voice:** Claude speaks with a voice that is made on your Mac, for free. The
+default is a light British blend, and the **Voice** tab has five more. Setup downloads them
+once (130 MB). They are from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0),
+run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0), and
+[eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL 3) works out how words sound.
+
+**An even more human voice:** on the **Voice** tab, choose ElevenLabs, paste a key from
 [elevenlabs.io](https://elevenlabs.io/app/settings/api-keys) and pick a voice. The key
 needs access to Text to Speech, and read access to Voices. The suggested voices need a
 paid ElevenLabs plan. **British accent** makes three versions of a suggested voice to
@@ -89,7 +95,7 @@ own voices, which other apps can't use.
 - API use is billed to your Claude Console account, separately from normal use of the
   Claude app. Web searches cost extra. Set a spend limit in the Console.
 - If you choose an ElevenLabs voice, the text of Claude's replies goes to ElevenLabs and
-  uses your credits there. With a Mac voice it stays on your Mac.
+  uses your credits there. With the built-in or a Mac voice, no voice service gets it.
 - Claude Opus 5.6 needs 30-day data retention on the API.
 - Claude can only use the tools in `hey_claude/mac_tools.py`. It has no shell or file
   access, but it can run your Shortcuts, so mind what those do.
