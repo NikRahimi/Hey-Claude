@@ -221,8 +221,14 @@ struct UpdateCard: View {
                         .glassButton(prominent: true)
                     Button("Check again") { updater.check() }.glassButton()
                 }
-            case .checking, .installing:
+            case .checking:
                 ProgressView().controlSize(.small)
+            case .installing:
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Spacer()
+                    Button("Try again") { updater.install() }.glassButton()
+                }
             case .current, .failed:
                 Button("Check for updates") { updater.check() }.glassButton()
             }
@@ -232,13 +238,14 @@ struct UpdateCard: View {
 
     private var note: String {
         switch updater.state {
-        case .available: "The app restarts by itself. macOS may ask for the microphone again."
+        case .available: "This opens Terminal and runs the update there. The app restarts by itself, and macOS "
+                + "may ask for the microphone again."
         case .needsAccess:
             "Your GitHub repo is private, so connect it once: click the first button, paste into "
                 + "the Key box, leave “Allow write access” off, and add the key. It can only read "
                 + "this one repo."
         case .checking: "Checking…"
-        case .installing: "Updating. This takes a minute, then the app reopens."
+        case .installing: "Updating in the Terminal window. The app reopens when it's done."
         case .current: "You have the latest version."
         case .failed(let reason): reason
         }

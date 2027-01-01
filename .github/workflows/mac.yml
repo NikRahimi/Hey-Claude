@@ -132,6 +132,17 @@ jobs:
           pkill -x "System Settings"; pkill -x Maps
           npm install -g --silent @anthropic-ai/claude-code; mkdir -p ~/.local/bin; ln -sf "$(command -v claude)" ~/.local/bin/claude
           code code-signed-out
+          # Press Update for real, against a made-up newer version.
+          git clone -q . "$RUNNER_TEMP/remote"; git -C "$RUNNER_TEMP/remote" checkout -q -B release
+          echo "# test" >> "$RUNNER_TEMP/remote/app/Glass.swift.note"; git -C "$RUNNER_TEMP/remote" add -A
+          git -C "$RUNNER_TEMP/remote" -c user.name=t -c user.email=t@localhost commit -qm "A shiny new thing"
+          wanted="$(git -C "$RUNNER_TEMP/remote" rev-parse HEAD)"; installed="$HOME/Library/Application Support/Hey Claude/version"
+          pkill -x HeyClaude; sleep 1; show general clear
+          open --env HEY_CLAUDE_REPO="file://$RUNNER_TEMP/remote" "$app" --args -installNow YES
+          sleep 7; screencapture -x "$shots/update-terminal.png"
+          for i in $(seq 1 75); do [ "$(cat "$installed")" = "$wanted" ] && break; sleep 2; done
+          sleep 3; screencapture -x "$shots/update-done.png"
+          [ "$(cat "$installed")" = "$wanted" ] && echo "ok the Update button works" >> "$RUNNER_TEMP/log.txt" || echo "BAD the Update button did nothing" >> "$RUNNER_TEMP/log.txt"
           alive=0; grep -q "^BAD\|NOT RUNNING" "$RUNNER_TEMP/log.txt" && alive=1
           pgrep -lx HeyClaude >> "$RUNNER_TEMP/log.txt" || { alive=1; sleep 10; echo "APP NOT RUNNING" >> "$RUNNER_TEMP/log.txt"; }
           cat "$HOME"/Library/Logs/DiagnosticReports/HeyClaude* 2>/dev/null | head -c 9000 >> "$RUNNER_TEMP/log.txt"

@@ -26,6 +26,7 @@ final class Updater: ObservableObject {
         set(.checking)
         Task {
             let output = await Self.run("check").output
+            guard state == .checking else { return }  // an update started meanwhile
             let lines = output.split(separator: "\n").map(String.init)
             switch lines.first {
             case "current": set(.current)
@@ -36,16 +37,64 @@ final class Updater: ObservableObject {
         }
     }
 
-    /// Setup closes this app and opens the new one, so this only returns if it failed.
+    private var waiting: Task<Void, Never>?
+
+    /// Runs the update in a Terminal window, where it can be followed. Setup closes this
+    /// app and opens the new one, so this only hears back if something failed.
     func install() {
-        guard state != .installing else { return }
-        set(.installing)
-        Task {
-            let result = await Self.run("install", log: "install.log")
-            if result.succeeded { return }
-            let reason = result.output.split(separator: "\n").last.map(String.init)
-            set(.failed("The update didn't install, so nothing changed. \(reason ?? "")"))
+        waiting?.cancel()
+        let folder = Paths.home.appending(path: "updates")
+        let script = folder.appending(path: "Update Hey Claude.command")
+        let failure = folder.appending(path: "failed")
+        guard let updater = Bundle.main.path(forResource: "update", ofType: "sh") else { return }
+        // Only set by the automated tests.
+        let repo = ProcessInfo.processInfo.environment["HEY_CLAUDE_REPO"]
+            .map { "export HEY_CLAUDE_REPO=\(Self.quoted($0))\n" } ?? ""
+        let commands = """
+            #!/bin/zsh
+            \(repo)clear
+            echo "Updating Hey Claude. It reopens by itself when it's done."
+            echo
+            pkill -f updates/source/setup.command  # an earlier update that got stuck
+            updater=\(Self.quoted(updater))
+            found="$(zsh "$updater" check)"
+            case "$found" in
+              available*) zsh "$updater" install && exit 0 ;;
+              current*) echo "You already have the latest version." ;;
+              *) echo "$found" ;;
+            esac
+            echo
+            echo "The update didn't install, so nothing changed. The reason is above."
+            touch \(Self.quoted(failure.path))
+            """
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: failure)
+            try Data((commands + "\n").utf8).write(to: script)
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o700], ofItemAtPath: script.path)
+        } catch {
+            set(.failed("Couldn't start the update: \(error.localizedDescription)"))
+            return
         }
+        guard runTool("/usr/bin/open", ["-a", "Terminal", script.path]) != nil else {
+            set(.failed("Couldn't open Terminal to run the update."))
+            return
+        }
+        set(.installing)
+        waiting = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                if FileManager.default.fileExists(atPath: failure.path) {
+                    set(.failed("The update didn't install. The Terminal window says why."))
+                    return
+                }
+            }
+        }
+    }
+
+    private static func quoted(_ text: String) -> String {
+        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// Puts this Mac's read-only key on the clipboard and opens the page to add it.

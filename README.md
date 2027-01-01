@@ -34,7 +34,7 @@ earlier versions get frosted glass.
 The app is in the Applications folder inside your home folder, and lives in the menu bar.
 
 **Updates:** the app checks twice a day and shows an **Update** button when there is a new
-version. Only versions that passed the Mac tests are offered (the `release` branch). Your
+version, which runs the update in a Terminal window. Only versions that passed the Mac tests are offered (the `release` branch). Your
 settings and key are kept. You can also download this again and run setup again.
 
 **Stop Siri answering too:** turn off Siri, or its voice trigger, in System Settings.

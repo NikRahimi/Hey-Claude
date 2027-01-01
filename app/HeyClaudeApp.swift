@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         engine.start()
         updater.checkRegularly()
         // Used by the automated screenshots: open with `--args -demo YES`.
+        if UserDefaults.standard.bool(forKey: "installNow") { updater.install() }
         if UserDefaults.standard.bool(forKey: "demo") { Task { await engine.pill.demo() } }
         if reason != keyAELaunchedAsLogInItem || !engine.status.isRunning { showSettings() }
     }
