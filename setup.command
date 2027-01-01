@@ -63,8 +63,14 @@ if [[ "$version" == *Format* ]]; then  # a git checkout, not a download
 fi
 
 # Everything is ready: swap it in.
-pkill -x HeyClaude || true
-sleep 1
+# -a, because pkill otherwise spares the app when the app itself started this update.
+trap '' HUP PIPE  # carry on once the app is gone
+pkill -a -x HeyClaude || true
+for _ in 1 2 3 4 5 6; do
+  pgrep -a -x HeyClaude >/dev/null || break
+  sleep 0.5
+done
+pkill -9 -a -x HeyClaude || true
 if [[ -d "$stage/venv" ]]; then
   rm -rf "$home/venv"
   mv "$stage/venv" "$home/venv"

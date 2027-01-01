@@ -12,7 +12,28 @@ final class Updater: ObservableObject {
     @Published private(set) var state = State.current
     private var schedule: Task<Void, Never>?
 
+    /// Restarts the app if a newer version was installed while it was running.
+    private func restartWhenReplaced() {
+        let file = Paths.home.appending(path: "version")
+        let read = { try? String(contentsOf: file, encoding: .utf8) }
+        guard let mine = read() else { return }
+        Task {
+            while true {
+                try? await Task.sleep(for: .seconds(5))
+                guard let installed = read(), !installed.isEmpty, installed != mine else { continue }
+                try? await Task.sleep(for: .seconds(3))  // let setup finish and do it first
+                let opener = Process()
+                opener.executableURL = URL(fileURLWithPath: "/bin/sh")
+                opener.arguments = ["-c", "sleep 1; open \"$0\"", Bundle.main.bundlePath]
+                guard (try? opener.run()) != nil else { return }
+                NSApp.terminate(nil)
+                return
+            }
+        }
+    }
+
     func checkRegularly() {
+        restartWhenReplaced()
         schedule = Task { [weak self] in
             while !Task.isCancelled {
                 self?.check()

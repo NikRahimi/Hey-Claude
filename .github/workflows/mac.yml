@@ -147,6 +147,14 @@ jobs:
           "$RUNNER_TEMP/mouse" open; sleep 8; screencapture -x "$shots/pill-session.png"
           [ -f "$HOME/Library/Application Support/Hey Claude/updates/Open in Claude Code.command" ] && echo "ok the pill opens the conversation" >> "$RUNNER_TEMP/log.txt" || echo "BAD the pill did not open the conversation" >> "$RUNNER_TEMP/log.txt"
           pkill -x Terminal; "$RUNNER_TEMP/mouse" 300 500
+          # Started from inside the app, as the first Update button did, setup must still close it.
+          pkill -x HeyClaude; sleep 1; open "$app"; sleep 4; before=$(pgrep -x HeyClaude)
+          echo "pretend" > "$HOME/Library/Application Support/Hey Claude/version"; sleep 14; after=$(pgrep -x HeyClaude)
+          [ -n "$after" ] && [ "$before" != "$after" ] && echo "ok restarts when replaced" >> "$RUNNER_TEMP/log.txt" || echo "BAD did not restart when replaced ($before, $after)" >> "$RUNNER_TEMP/log.txt"
+          cp /bin/bash "$RUNNER_TEMP/HeyClaude"; codesign --force -s - "$RUNNER_TEMP/HeyClaude"; pkill -x HeyClaude; sleep 1
+          "$RUNNER_TEMP/HeyClaude" -c "zsh '$GITHUB_WORKSPACE/setup.command' > '$RUNNER_TEMP/inside.txt' 2>&1; sleep 60" & parent=$!
+          for i in $(seq 1 40); do grep -q "^Done" "$RUNNER_TEMP/inside.txt" 2>/dev/null && break; sleep 2; done
+          grep -q "^Done" "$RUNNER_TEMP/inside.txt" && ! kill -0 $parent 2>/dev/null && echo "ok setup closes the app that started it" >> "$RUNNER_TEMP/log.txt" || { echo "BAD setup left the app open" >> "$RUNNER_TEMP/log.txt"; cat "$RUNNER_TEMP/inside.txt" >> "$RUNNER_TEMP/log.txt"; }
           # Press Update for real, against a made-up newer version.
           git clone -q . "$RUNNER_TEMP/remote"; git -C "$RUNNER_TEMP/remote" checkout -q -B release
           echo "# test" >> "$RUNNER_TEMP/remote/app/Glass.swift.note"; git -C "$RUNNER_TEMP/remote" add -A
