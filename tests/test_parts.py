@@ -96,6 +96,9 @@ def test_every_tool_has_a_method():
         ("control_media", {"app": "Finder", "action": "play"}),
         ("run_shortcut", {"name": "--help"}),
         ("announce", {}),
+        ("open_settings", {"page": "../../etc"}),
+        ("open_folder", {"folder": "/etc"}),
+        ("add_reminder", {"text": "x", "minutes_from_now": -5}),
         ("search_spotify", {"query": "nothing matches"}),
         ("play_spotify", {"uri": "spotify:track:madeup"}),
     ],
@@ -110,8 +113,20 @@ def test_values_are_passed_as_arguments(monkeypatch):
     calls = []
     monkeypatch.setattr(mac_tools, "_run", lambda c: calls.append(c) or "")
     nasty = '"} & (do shell script "ls")'
-    MacTools(print, no_music).run("add_reminder", {"text": nasty})
-    assert calls == [["osascript", "-e", mac_tools._REMINDER, nasty]]
+    MacTools(print, no_music).run("add_reminder", {"text": nasty, "minutes_from_now": 5})
+    assert calls == [["osascript", "-e", mac_tools._REMINDER, "--", nasty, "5"]]
+
+
+def test_siri_style_controls(monkeypatch):
+    calls = []
+    monkeypatch.setattr(mac_tools, "_run", lambda c: calls.append(c) or "45")
+    tools = MacTools(print, no_music)
+    assert tools.run("open_settings", {"page": "Bluetooth"}) == "Opened the Bluetooth page"
+    assert calls.pop() == ["open", "x-apple.systempreferences:com.apple.BluetoothSettings"]
+    tools.run("get_directions", {"destination": "Joe's & Co, Main St"})
+    assert calls.pop() == ["open", "maps://?daddr=Joe%27s%20%26%20Co%2C%20Main%20St"]
+    assert tools.run("change_volume", {"by": -15}) == "Volume is 45%"
+    assert calls.pop()[-2:] == ["--", "-15"]
 
 
 def test_timer_announces():

@@ -17,6 +17,6 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Hey Claude listens for its wake phrase. Audio is turned into text on this Mac and never uploaded.</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Hey Claude controls Music, Spotify and Reminders when you ask it to.</string>
+	<string>Hey Claude controls music, reminders, dark mode and open apps when you ask it to.</string>
 </dict>
 </plist>

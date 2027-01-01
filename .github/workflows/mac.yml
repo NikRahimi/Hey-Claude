@@ -71,7 +71,7 @@ jobs:
           osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$picture\"" 2>&1 | tee -a "$RUNNER_TEMP/log.txt"
           echo "wallpaper: $picture" >> "$RUNNER_TEMP/log.txt"; sleep 3
           show() { defaults write local.hey-claude page "$1"; defaults write local.hey-claude tint "$2"; }
-          for look in general:clear voice:blue claude:purple look:claude activity:clear; do
+          for look in general:clear voice:blue claude:purple activity:clear; do
             pkill -x HeyClaude; sleep 1
             show "${look%%:*}" "${look##*:}"
             open "$app"; sleep 3
@@ -84,11 +84,11 @@ jobs:
           show general clear; sleep 2; screencapture -x "$shots/light-clear.png"
           defaults delete local.hey-claude frost; sleep 1
           screencapture -x -v -V 13 "$shots/clip.mov" & sleep 2
-          for look in voice:clear claude:clear look:clear look:claude look:blue look:purple general:claude; do
+          for look in voice:clear claude:clear general:clear general:claude general:blue general:purple; do
             show "${look%%:*}" "${look##*:}"; sleep 1.5
           done
           wait
-          show look clear
+          show general clear
           for mode in light dark; do
             [ $mode = dark ] && osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
             pkill -x HeyClaude; sleep 1
@@ -118,12 +118,17 @@ jobs:
           defaults write -g AppleIconAppearanceTheme -string Automatic
           for mode in light dark; do
             [ $mode = dark ] && osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
-            pkill -x HeyClaude; sleep 1; show claude clear
-            open "$app" --args -scrolled YES; sleep 4; screencapture -x "$shots/scrolled-$mode.png"
+            pkill -x HeyClaude; sleep 1; show general clear
+            open "$app" --args -scrolled YES -moreOptions YES; sleep 4; screencapture -x "$shots/scrolled-$mode.png"
           done
           osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
           code() { pkill -x HeyClaude; sleep 1; echo '{"brain": "code"}' > "$settings"; open "$app"; sleep 6; screencapture -x "$shots/$1.png"; }
           code code-missing
+          page() { HOME="$HOME" "$HOME/Library/Application Support/Hey Claude/venv/bin/python" -c "from hey_claude.mac_tools import MacTools as M; print(M(print, None).run('$1', $2))" >> "$RUNNER_TEMP/log.txt" 2>&1; sleep 6; screencapture -x "$shots/$3.png"; }
+          page open_settings "{'page': 'Bluetooth'}" siri-bluetooth
+          page open_settings "{'page': 'Displays'}" siri-displays
+          page get_directions "{'destination': 'Golden Gate Bridge'}" siri-maps
+          pkill -x "System Settings"; pkill -x Maps
           npm install -g --silent @anthropic-ai/claude-code; mkdir -p ~/.local/bin; ln -sf "$(command -v claude)" ~/.local/bin/claude
           code code-signed-out
           alive=0; grep -q "^BAD\|NOT RUNNING" "$RUNNER_TEMP/log.txt" && alive=1

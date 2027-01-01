@@ -2,7 +2,7 @@ import ServiceManagement
 import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable {
-    case general, voice, claude, look, activity
+    case general, voice, claude, activity
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
 
@@ -11,7 +11,6 @@ enum Page: String, CaseIterable, Identifiable {
         case .general: "gearshape"
         case .voice: "speaker.wave.2"
         case .claude: "sparkles"
-        case .look: "paintpalette"
         case .activity: "text.bubble"
         }
     }
@@ -40,7 +39,6 @@ struct SettingsView: View {
                     case .general: GeneralPage()
                     case .voice: VoicePage()
                     case .claude: ClaudePage()
-                    case .look: LookPage()
                     case .activity: ActivityPage()
                     }
                 } }
@@ -181,22 +179,7 @@ struct GeneralPage: View {
                 WakeChoice(phrase: "Claude", value: "claude")
             }
         }
-        Card(title: "Conversation",
-             note: "While it waits for a follow-up, anything said nearby is sent to Claude.",
-             delay: 0.05) {
-            Row(label: "Wait for a follow-up") {
-                Picker("Wait for a follow-up", selection: $engine.settings.followUp) {
-                    Text("Off").tag(0.0)
-                    Text("4 seconds").tag(4.0)
-                    Text("6 seconds").tag(6.0)
-                    Text("10 seconds").tag(10.0)
-                }
-                .fixedSize()
-            }
-            Row(label: "Play a sound when it hears its name") {
-                Toggle("Play a sound", isOn: $engine.settings.chime).toggleStyle(.switch)
-            }
-        }
+        TintCard()
         Card(title: "Startup", note: loginProblem, delay: 0.1) {
             Row(label: "Open at login") {
                 Toggle("Open at login", isOn: $opensAtLogin).toggleStyle(.switch)
@@ -204,6 +187,7 @@ struct GeneralPage: View {
             }
         }
         UpdateCard()
+        MoreOptions()
     }
 
     private func setLogin(_ wanted: Bool) {
@@ -333,18 +317,6 @@ struct VoicePage: View {
         .task {
             voices = await Task.detached { Voice.installed() }.value
         }
-        Card(title: "Hearing you",
-             note: "Changing this downloads a new speech model once. It all runs on your Mac.",
-             delay: 0.05) {
-            Row(label: "Speech recognition") {
-                Picker("Speech recognition", selection: $engine.settings.whisper) {
-                    Text("Fastest").tag("tiny.en")
-                    Text("Balanced").tag("base.en")
-                    Text("Most accurate").tag("small.en")
-                }
-                .fixedSize()
-            }
-        }
     }
 
     private func preview() {
@@ -429,8 +401,7 @@ struct ClaudePage: View {
         }
         .task(id: engine.settings.brain) { await checkCode() }
         Card(title: "About you",
-             note: "Claude writes every reply itself, and uses this to make them yours. It's sent "
-                + "with your requests.",
+             note: "Helps Claude make its replies yours. It's sent with your requests.",
              delay: 0.03) {
             Row(label: "Call me") {
                 TextField("Call me", text: $engine.settings.name, prompt: Text("Your name"))
@@ -440,41 +411,6 @@ struct ClaudePage: View {
                 TextField("Good to know", text: $engine.settings.about,
                           prompt: Text("Likes, job, pets, how you talk…"), axis: .vertical)
                     .lineLimit(1...4).textFieldStyle(.roundedBorder).frame(width: 260)
-            }
-            Row(label: "Tone") {
-                Picker("Tone", selection: $engine.settings.tone) {
-                    Text("Friendly").tag("friendly")
-                    Text("Playful").tag("playful")
-                    Text("Straight to the point").tag("straight")
-                }
-                .fixedSize()
-            }
-        }
-        Card(title: "Thinking", delay: 0.05) {
-            Row(label: "Model") {
-                Picker("Model", selection: $engine.settings.model) {
-                    Text("Opus 5.6 (smartest)").tag("claude-opus-5-6")
-                    Text("Sonnet 5.6").tag("claude-sonnet-5-6")
-                    Text("Haiku 5.5 (cheapest)").tag("claude-haiku-5-5")
-                }
-                .fixedSize()
-            }
-            Row(label: "Answers") {
-                Picker("Answers", selection: $engine.settings.effort) {
-                    Text("Quick").tag("low")
-                    Text("Balanced").tag("medium")
-                    Text("Careful").tag("high")
-                }
-                .fixedSize()
-            }
-        }
-        Card(title: "Claude may",
-             note: "Finding music on Spotify always uses a web search.", delay: 0.1) {
-            Row(label: "Search the web") {
-                Toggle("Search the web", isOn: $engine.settings.webSearch).toggleStyle(.switch)
-            }
-            Row(label: "Run my Shortcuts") {
-                Toggle("Run my Shortcuts", isOn: $engine.settings.shortcuts).toggleStyle(.switch)
             }
         }
     }
@@ -492,15 +428,12 @@ struct ClaudePage: View {
     }
 }
 
-struct LookPage: View {
+struct TintCard: View {
     @AppStorage("tint") private var tint = Tint.clear
-    @AppStorage("frost") private var frost = Pane.defaultFrost
-    @EnvironmentObject var engine: Engine
 
     var body: some View {
-        Card(title: "Glass tint",
-             note: "Light and dark follow your Mac. On macOS 26 and later this is Apple's "
-                + "Liquid Glass; earlier versions get frosted glass.") {
+        Card(title: "Color",
+             note: "Light and dark follow your Mac.", delay: 0.05) {
             HStack(spacing: 10) {
                 ForEach(Tint.allCases) { choice in
                     Button {
@@ -525,21 +458,89 @@ struct LookPage: View {
                 }
             }
         }
-        if #available(macOS 26, *) {
-            Card(title: "Glass clarity", note: "Move it toward Frosted if text is hard to read.",
-                 delay: 0.05) {
-                HStack(spacing: 12) {
-                    Text("Clear")
-                    Slider(value: $frost, in: 0.05...0.85) { Text("Glass clarity") }
-                        .labelsHidden()
-                    Text("Frosted")
+    }
+}
+
+/// Everything most people never need to change, closed until asked for.
+struct MoreOptions: View {
+    @EnvironmentObject var engine: Engine
+    @AppStorage("frost") private var frost = Pane.defaultFrost
+    @AppStorage("moreOptions") private var isOpen = false
+
+    var body: some View {
+        Card(title: "More options", delay: 0.2) {
+            Button(isOpen ? "Hide" : "Show") { withAnimation(.bouncy) { isOpen.toggle() } }
+                .glassButton()
+            if isOpen {
+                talking
+                Divider()
+                answering
+                Divider()
+                Row(label: "Search the web (also finds music)") {
+                    Toggle("Search the web", isOn: $engine.settings.webSearch).toggleStyle(.switch)
+                }
+                Row(label: "Run my Shortcuts") {
+                    Toggle("Run my Shortcuts", isOn: $engine.settings.shortcuts).toggleStyle(.switch)
+                }
+                if #available(macOS 26, *) {
+                    Divider()
+                    Row(label: "Frosted glass") {
+                        Slider(value: $frost, in: 0.05...0.85) { Text("Frosted glass") }
+                            .frame(width: 200)
+                    }
                 }
             }
         }
-        Card(title: "Pill", note: "Drops in at the top right when Claude hears its name, and moves "
-                + "with your voice. While Claude talks, click the circle to stop it.",
-             delay: 0.1) {
-            Button("Preview") { Task { await engine.pill.demo() } }.glassButton()
+    }
+
+    @ViewBuilder private var talking: some View {
+        Row(label: "Wait for a follow-up") {
+            Picker("Wait for a follow-up", selection: $engine.settings.followUp) {
+                Text("Off").tag(0.0)
+                Text("4 seconds").tag(4.0)
+                Text("6 seconds").tag(6.0)
+                Text("10 seconds").tag(10.0)
+            }
+            .fixedSize()
+        }
+        Text("While it waits, anything said nearby is sent to Claude.").font(.callout).quiet()
+        Row(label: "Play a sound when it hears its name") {
+            Toggle("Play a sound", isOn: $engine.settings.chime).toggleStyle(.switch)
+        }
+        Row(label: "Speech recognition") {
+            Picker("Speech recognition", selection: $engine.settings.whisper) {
+                Text("Fastest").tag("tiny.en")
+                Text("Balanced").tag("base.en")
+                Text("Most accurate").tag("small.en")
+            }
+            .fixedSize()
+        }
+    }
+
+    @ViewBuilder private var answering: some View {
+        Row(label: "Tone") {
+            Picker("Tone", selection: $engine.settings.tone) {
+                Text("Friendly").tag("friendly")
+                Text("Playful").tag("playful")
+                Text("Straight to the point").tag("straight")
+            }
+            .fixedSize()
+        }
+        Row(label: "Model") {
+            Picker("Model", selection: $engine.settings.model) {
+                Text("Opus 5.6 (smartest)").tag("claude-opus-5-6")
+                Text("Sonnet 5.6").tag("claude-sonnet-5-6")
+                Text("Haiku 5.5 (cheapest)").tag("claude-haiku-5-5")
+            }
+            .fixedSize()
+        }
+        Row(label: "Answers") {
+            Picker("Answers", selection: $engine.settings.effort) {
+                Text("Quick").tag("low")
+                Text("Balanced").tag("medium")
+                Text("Careful").tag("high")
+            }
+            .fixedSize()
         }
     }
 }

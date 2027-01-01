@@ -42,28 +42,37 @@ settings and key are kept. You can also download this again and run setup again.
 
 Open them from the menu bar icon.
 
-- **General:** respond to "Hey Claude" or just "Claude", follow-up time, sound, open at
-  login, updates
-- **Voice:** voice, speed, and how accurate speech recognition is
-- **Claude:** API key or Claude Code, your name and what Claude should know about you, tone, model, quick or careful answers, what it may do
-- **Look:** glass tint, and how clear the glass is
+- **General:** respond to "Hey Claude" or just "Claude", color, open at login, updates.
+  **More options** holds the rest: follow-up time, sound, speech recognition, tone, model,
+  quick or careful answers, web search, Shortcuts, and how frosted the glass is
+- **Voice:** voice and speed
+- **Claude:** API key or Claude Code, your name and what Claude should know about you
 - **Activity:** what it heard, said and did since it was opened
 
 ## What to say
 
 - "Hey Claude, what's the weather in Boston?"
 - "Hey Claude, set a pasta timer for nine minutes"
-- "Hey Claude, open Safari"
-- "Hey Claude, volume to thirty"
+- "Hey Claude, open Safari" or "quit Safari"
+- "Hey Claude, open Bluetooth" (or Wi-Fi, Displays, Battery and other System Settings pages)
+- "Hey Claude, open my Downloads"
+- "Hey Claude, volume to thirty", "a bit louder" or "mute"
+- "Hey Claude, turn on dark mode"
+- "Hey Claude, how's my battery?"
+- "Hey Claude, directions to the airport"
+- "Hey Claude, turn off the screen"
 - "Hey Claude, play Pink + White by Frank Ocean on Spotify"
 - "Hey Claude, pause the music"
-- "Hey Claude, remind me to call the dentist" (added to Reminders, without an alert)
+- "Hey Claude, remind me to call the dentist at three"
 - "Hey Claude, run my Good Night shortcut"
 
 A pill drops in at the top right when it hears its name, and moves with your voice.
 
 You can also say just "Hey Claude", wait for the sound, then talk. After an answer
 you have 6 seconds to follow up without repeating the name.
+
+**Bluetooth, Wi-Fi and brightness:** Claude opens the right System Settings page, and you
+flip the switch. It can't send messages, make calls or change files.
 
 **Spotify:** Claude can play songs, albums, artists and public playlists. You need the
 [Spotify desktop app](https://www.spotify.com/download/mac/), signed in. No Spotify

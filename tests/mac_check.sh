@@ -12,13 +12,27 @@ echo "== Scripts for other apps compile"
 "$python" - "$work" <<'PY'
 import subprocess, sys
 from hey_claude import mac_tools as m
-scripts = {"volume": m._VOLUME, "reminder": m._REMINDER, "music": m._MEDIA["Music", "next"]}
+scripts = {"volume": m._VOLUME, "reminder": m._REMINDER, "quit": m._QUIT, "dark": m._DARK_MODE["on"],
+           "louder": m._CHANGE_VOLUME, "mute": m._MUTE["on"], "music": m._MEDIA["Music", "next"]}
 for name, script in scripts.items():
     subprocess.run(["osacompile", "-o", f"{sys.argv[1]}/{name}.scpt", "-e", script], check=True)
     print("ok", name)
 tools = m.MacTools(print, lambda q: {})
 print(tools.run("set_volume", {"percent": 30}))
 print(tools.run("list_shortcuts", {})[:80])
+print(tools.run("change_volume", {"by": -15}))
+print(tools.run("mute", {"state": "off"}), "|", tools.run("battery", {}))
+print(tools.run("quit_app", {"name": "Chess"}))
+import plistlib
+from pathlib import Path
+have = set()
+for folder in ("/System/Library/ExtensionKit/Extensions", "/System/Applications/System Settings.app/Contents"):
+    for info in Path(folder).rglob("Info.plist"):
+        try: have.add(plistlib.loads(info.read_bytes()).get("CFBundleIdentifier"))
+        except Exception: pass
+missing = [name for name, page in m.SETTINGS_PAGES.items() if page not in have]
+print("BAD missing settings pages:" if missing else "ok all settings pages exist", *missing)
+if missing: print(sorted(i for i in have if i and "etting" in i)); sys.exit(1)
 PY
 
 echo "== Key goes into the Keychain and back"
