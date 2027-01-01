@@ -143,6 +143,7 @@ jobs:
           sleep 8; screencapture -x "$shots/pill-before.png"; "$RUNNER_TEMP/mouse" $at; sleep 1; screencapture -x "$shots/pill-hover.png"
           sleep 12; screencapture -x "$shots/pill-rest.png"
           "$RUNNER_TEMP/mouse" $((width - 200)) 166 click; sleep 2; "$RUNNER_TEMP/mouse" type "And tomorrow?"; sleep 1; screencapture -x "$shots/pill-open.png"
+          typed=$(defaults read local.hey-claude demoTyped 2>/dev/null); [ "$typed" = "And tomorrow?" ] && echo "ok typing in the pill" >> "$RUNNER_TEMP/log.txt" || { echo "BAD typing in the pill gave: $typed" >> "$RUNNER_TEMP/log.txt"; }
           defaults write local.hey-claude tint blue; sleep 2; screencapture -x "$shots/pill-blue.png"; defaults write local.hey-claude tint clear
           "$RUNNER_TEMP/mouse" open; sleep 8; screencapture -x "$shots/pill-session.png"
           [ -f "$HOME/Library/Application Support/Hey Claude/updates/Open in Claude Code.command" ] && echo "ok the pill opens the conversation" >> "$RUNNER_TEMP/log.txt" || echo "BAD the pill did not open the conversation" >> "$RUNNER_TEMP/log.txt"

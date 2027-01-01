@@ -252,7 +252,7 @@ struct Word: View, Equatable {
         Text(text)
             .opacity(age == nil || age == 0 ? 1 : age == 1 ? 0.9 : age == 2 ? 0.76 : 0.6)
             .foregroundStyle(age == 0 ? AnyShapeStyle(glow) : AnyShapeStyle(.primary))
-            .scaleEffect(reduceMotion ? 1 : age == 0 ? 1.12 : age == 1 ? 1.04 : 1)
+            .scaleEffect(reduceMotion ? 1 : age == 0 ? 1.12 : age == 1 ? 1.02 : 1, anchor: .leading)
             .offset(y: age == 0 && !reduceMotion ? -1 : 0)
             .animation(.bouncy(duration: 0.32, extraBounce: 0.15), value: age)
             .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 7)))
@@ -357,7 +357,12 @@ struct Pill: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .accessibilityElement(children: .contain)
         .onExitCommand { state.expand(false) }
-        .onChange(of: draft) { _, text in state.isTyping = !text.isEmpty }
+        .onChange(of: draft) { _, text in
+            state.isTyping = !text.isEmpty
+            if UserDefaults.standard.bool(forKey: "demo") {  // for the automated test
+                UserDefaults.standard.set(text, forKey: "demoTyped")
+            }
+        }
         .onChange(of: shown) { _, shown in if !shown { draft = "" } }
     }
 
@@ -420,7 +425,10 @@ struct Pill: View {
         .padding(.trailing, 12)
         .padding(.bottom, 8)
         .transition(.opacity)
-        .onAppear { isFocused = true }
+        .task {  // once the window has the keyboard
+            try? await Task.sleep(for: .milliseconds(120))
+            isFocused = true
+        }
     }
 
     private func submit() {
@@ -522,7 +530,9 @@ final class PillPanel {
         }
         .store(in: &watching)
         // Only as tall as needed, to stay out of the way of what's underneath.
-        state.$isExpanded.removeDuplicates().sink { [weak self] in self?.expanded($0) }
+        // A moment later, because changing the window while the state is still changing
+        // makes SwiftUI miss the change.
+        state.$isExpanded.removeDuplicates().dropFirst().receive(on: DispatchQueue.main).sink { [weak self] in self?.expanded($0) }
             .store(in: &watching)
     }
 
