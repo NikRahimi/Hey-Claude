@@ -72,7 +72,7 @@ print("ok")
 PY
 
 # The first start downloads the speech model, which can take longer than the check below.
-"$python" -c "from hey_claude.transcribe import Transcriber; Transcriber()" 2>/dev/null
+"$python" -c "from hey_claude import events; events.for_app = True; from hey_claude.transcribe import Transcriber; Transcriber()"
 
 echo "== The app's background process starts, and stops when the app goes away"
 SECONDS=0

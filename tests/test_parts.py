@@ -53,7 +53,7 @@ def utterances(*parts):
 
 def test_segmenter_splits_on_silence():
     found = utterances((1, 0.001), (1, 0.1), (1, 0.001), (2, 0.1), (1, 0.001))
-    assert found == [pytest.approx(2.1, abs=0.2), pytest.approx(3.1, abs=0.2)]
+    assert found == [pytest.approx(1.9, abs=0.2), pytest.approx(2.9, abs=0.2)]
 
 
 def test_segmenter_ignores_clicks_and_caps_length():
@@ -212,6 +212,15 @@ def test_wake_phrase_is_spotted_while_still_talking(ours):
     assert heard[0] == pytest.approx(1.0, abs=0.05)
     assert len(heard) == (1 if ours else 3)
     assert bool(levels) == ours
+
+
+def test_download_progress(tmp_path):
+    from hey_claude.transcribe import percent_downloaded
+
+    assert percent_downloaded(tmp_path / "missing", 2) == 0
+    (tmp_path / "model.incomplete").write_bytes(bytes(2**20))
+    assert percent_downloaded(tmp_path, 2) == 50
+    assert percent_downloaded(tmp_path, 1) == 99
 
 
 def test_stop_skips_the_rest_of_the_answer(monkeypatch):

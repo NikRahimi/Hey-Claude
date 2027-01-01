@@ -12,12 +12,45 @@ final class PillState: ObservableObject {
     /// Recent loudness of the user's voice, 0 to 1, newest last.
     @Published private(set) var levels = Array(repeating: 0.0, count: bars)
     var level: Double { levels.last ?? 0 }
+    /// Changes when the text is replaced, rather than added to.
+    @Published private(set) var turn = 0
+    private var full = ""  // all of this answer so far, including words not shown yet
+    private var reveal: Task<Void, Never>?
 
     func show(_ phase: Phase, _ text: String? = nil) {
+        if text != nil { reveal?.cancel() }
         withAnimation(.bouncy(duration: 0.5, extraBounce: 0.12)) {
             self.phase = phase
-            if let text { self.text = text }
+            if let text, text != self.text {
+                self.text = text
+                turn += 1
+            }
             if phase != .listening { levels = Array(repeating: 0, count: Self.bars) }
+        }
+    }
+
+    /// Adds a sentence to the answer, word by word, at about the speed it's spoken.
+    func speak(_ sentence: String, wordsPerMinute: Double = 0) {
+        let words = sentence.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard let first = words.first else { return }
+        reveal?.cancel()
+        if phase == .speaking {
+            text = full + " " + first  // catch up, if the voice was faster
+            full += " " + words.joined(separator: " ")
+        } else {
+            show(.speaking, first)
+            full = words.joined(separator: " ")
+        }
+        // Slightly ahead of the voice, so the words are there when they're heard.
+        let speed = 17 * (wordsPerMinute > 0 ? wordsPerMinute / 175 : 1)
+        reveal = Task {
+            var last = first
+            for word in words.dropFirst() {
+                try? await Task.sleep(for: .seconds(Double(last.count + 1) / speed))
+                if Task.isCancelled { return }
+                text += " " + word
+                last = word
+            }
         }
     }
 
@@ -43,10 +76,13 @@ final class PillState: ObservableObject {
         }
         show(.thinking, "What's the weather in Boston?")
         try? await Task.sleep(for: .seconds(1.8))
-        show(.speaking, "It's 38 degrees and clear in Boston.")
+        speak("It's 38 degrees and clear in Boston.")
         try? await Task.sleep(for: .seconds(2.2))
-        show(.speaking, "You'll want a coat tonight, it drops below freezing after ten.")
-        try? await Task.sleep(for: .seconds(2.6))
+        speak("You'll want a coat tonight, because it drops below freezing after ten and the "
+            + "wind picks up. Tomorrow looks warmer, with sun from the morning until about four.")
+        try? await Task.sleep(for: .seconds(10.5))
+        show(.listening, "Anything else?")
+        try? await Task.sleep(for: .seconds(1.5))
         hide()
     }
 }
@@ -105,6 +141,39 @@ struct VoiceBars: View {
     }
 }
 
+/// Text that grows downwards. Once it's a few lines long, older lines move up and
+/// fade out at the top.
+struct FlowingText: View {
+    let text: String
+    @State private var height = 0.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let tallest = 84.0  // about four lines
+
+    private var hidden: Double { max(0, height - tallest) }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 15, weight: .medium))
+            .lineSpacing(4)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: Double.self) { $0.size.height } action: { new in
+                withAnimation(reduceMotion || height == 0 ? nil : .smooth(duration: 0.45)) {
+                    height = new
+                }
+            }
+            .offset(y: -hidden)
+            .frame(height: height == 0 ? nil : min(height, tallest), alignment: .top)
+            .mask {
+                LinearGradient(
+                    stops: [.init(color: .black.opacity(hidden > 0 ? 0 : 1), location: 0),
+                            .init(color: .black, location: 0.45)],
+                    startPoint: .top, endPoint: .bottom)
+            }
+            .padding(.vertical, 5)
+    }
+}
+
 struct Pill: View {
     @ObservedObject var state: PillState
     let stop: () -> Void
@@ -119,12 +188,8 @@ struct Pill: View {
             LivingLogo(phase: state.phase, level: state.level)
                 .foregroundStyle(Color.claudeOrange)
                 .frame(width: 22, height: 22)
-            Text(state.text)
-                .font(.system(size: 15, weight: .medium))
-                .lineLimit(4)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .id(state.text)  // new words slide in as the old ones leave
+            FlowingText(text: state.text)
+                .id(state.turn)  // new words slide in as the old ones leave
                 .transition(reduceMotion ? .opacity : .asymmetric(
                     insertion: .offset(y: 16).combined(with: .opacity),
                     removal: .offset(y: -16).combined(with: .opacity)

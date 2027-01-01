@@ -29,7 +29,7 @@ struct MenuContent: View {
     @EnvironmentObject var engine: Engine
 
     var body: some View {
-        Text(engine.status.title)
+        Text(engine.statusText)
         Button(engine.status.isRunning ? "Pause Listening" : "Start Listening") {
             engine.status.isRunning ? engine.stop() : engine.start()
         }

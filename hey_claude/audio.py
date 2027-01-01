@@ -30,7 +30,7 @@ class Segmenter:
     quiet room without tuning.
     """
 
-    def __init__(self, end_silence=0.75, max_seconds=15.0, min_speech=0.25):
+    def __init__(self, end_silence=0.55, max_seconds=15.0, min_speech=0.25):
         self.end_frames = round(end_silence / FRAME_SECONDS)
         self.max_frames = round(max_seconds / FRAME_SECONDS)
         self.min_speech_frames = round(min_speech / FRAME_SECONDS)

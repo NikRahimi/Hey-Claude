@@ -71,7 +71,7 @@ struct SettingsView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Hey Claude").font(.title2.weight(.semibold))
-                Text(engine.status.title).quiet().contentTransition(.opacity)
+                Text(engine.statusText).quiet().contentTransition(.opacity)
                     .animation(.snappy, value: engine.status)
             }
             Spacer()

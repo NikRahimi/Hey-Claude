@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 from concurrent.futures import Future, ThreadPoolExecutor
 
 from . import config
@@ -49,6 +50,7 @@ class Speaker:
         self.fetcher = ThreadPoolExecutor(max_workers=2)
         self.before = ""  # the sentence before, if it's part of the same answer
         self.stopped = False  # True drops speech until the next request
+        self.first_words: float | None = None  # when this answer began
         self.idle = False  # True when no conversation is going on
         threading.Thread(target=self._run, daemon=True).start()
 
@@ -60,6 +62,8 @@ class Speaker:
         text = clean_for_speech(text)
         if not text or self.stopped:
             return
+        if self.first_words is None:
+            self.first_words = time.monotonic()
         sound = None
         if self.enabled and config.current().speaker == "elevenlabs":
             before = self.before if self.busy else ""

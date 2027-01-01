@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import random
 import sys
 import threading
 import time
@@ -16,6 +17,10 @@ from .events import emit
 from .mac_tools import MacTools
 from .speech import Speaker
 from .wake import extract_command
+
+
+# Shown in the pill, never spoken, while it waits for a follow-up.
+FOLLOW_UPS = ["Anything else?", "What's next?", "Need anything else?", "I'm listening…"]
 
 
 def run_text(brain: Brain | CodeBrain, speaker: Speaker) -> None:
@@ -95,12 +100,20 @@ def run_voice(speaker: Speaker, brain: Brain | CodeBrain | None) -> None:
                 emit("you", command)
                 emit("status", "thinking")
                 speaker.stopped = False
+                speaker.first_words = None
+                asked = time.monotonic()
                 brain.ask(command)
+                if speaker.first_words:  # kept in engine.log, to find slow parts
+                    took = speaker.first_words - asked
+                    print(f"Claude began after {took:.1f} s", file=sys.stderr, flush=True)
                 speaker.wait()
+                follow_up = config.current().follow_up
+                if not follow_up:
+                    break
                 time.sleep(0.2)
                 mic.flush()
-                emit("status", "hearing")
-                command = hear(mic, transcribe, config.current().follow_up)
+                emit("follow_up", random.choice(FOLLOW_UPS))
+                command = hear(mic, transcribe, follow_up)
             spotted = True  # back to waiting, at the top of the loop
 
 

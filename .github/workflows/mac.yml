@@ -92,9 +92,10 @@ jobs:
           for mode in light dark; do
             [ $mode = dark ] && osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
             pkill -x HeyClaude; sleep 1
-            screencapture -x -v -V 13 "$shots/pill-$mode.mov" & recording=$!
+            screencapture -x -v -V 22 "$shots/pill-$mode.mov" & recording=$!
             sleep 1.5; open "$app" --args -demo YES
             sleep 3; screencapture -x "$shots/pill-$mode.png"
+            sleep 11; screencapture -x "$shots/pill-long-$mode.png"
             wait $recording
           done
           python tests/fake_elevenlabs.py 8123 & fake=$!

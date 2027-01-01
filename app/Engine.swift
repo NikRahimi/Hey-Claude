@@ -47,6 +47,8 @@ final class Engine: ObservableObject {
     }
 
     @Published private(set) var status = Status.paused
+    /// How much of the speech model has arrived, the first time.
+    @Published private(set) var downloaded: String?
     @Published private(set) var entries: [Entry] = []
     @Published private(set) var hasKey = APIKey.claude.exists
     @Published var settings = Settings.load() {
@@ -56,6 +58,13 @@ final class Engine: ObservableObject {
                 add("problem", "Couldn't save settings: \(error.localizedDescription)")
             }
         }
+    }
+
+    var statusText: String {
+        if status == .loading, let downloaded {
+            return "Downloading the speech model, once: \(downloaded)%"
+        }
+        return status.title
     }
 
     let pill = PillState()
@@ -142,6 +151,7 @@ final class Engine: ObservableObject {
             }
         }
         pending = Data()
+        downloaded = nil
         do {
             try process.run()
             self.process = process
@@ -188,12 +198,16 @@ final class Engine: ObservableObject {
         case ("status", "thinking"):
             status = .thinking
             pill.show(.thinking)
+        case ("download", _): downloaded = text
+        case ("follow_up", _):
+            status = .hearing
+            pill.show(.listening, text)
         case ("level", _): pill.heard(Double(text) ?? 0)
         case ("status", _): break
         default:
             if kind == "claude" {
                 status = .speaking
-                pill.show(.speaking, text)
+                pill.speak(text, wordsPerMinute: settings.rate)
             } else if kind == "you" {
                 pill.show(.thinking, text)
             }
