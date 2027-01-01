@@ -121,13 +121,14 @@ final class Engine: ObservableObject {
     /// Opens the conversation in Claude Code. False if there isn't one to open.
     func openSession() -> Bool {
         guard let session else { return false }
-        do {
-            try ClaudeCode.open(session: session)
-            return true
-        } catch {
-            add("problem", "Couldn't open the conversation in Claude Code.")
-            return false
+        // From here on it's the user's, so the next request starts a new one.
+        try? input?.fileHandleForWriting.write(contentsOf: Data("new\n".utf8))
+        self.session = nil
+        Task {
+            let opened = await Task.detached { (try? ClaudeCode.open(session: session)) != nil }.value
+            if !opened { add("problem", "Couldn't open the conversation in Claude Code.") }
         }
+        return true
     }
 
     func saveKey(_ key: String) -> Bool {

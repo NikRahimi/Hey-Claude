@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// Where the assistant's Python side and its settings live.
 enum Paths {
@@ -142,14 +142,22 @@ enum ClaudeCode {
             .first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    /// Opens a voice conversation in Terminal. It's a copy, so that the two don't mix.
+    /// Opens a voice conversation in the Claude app, or in Terminal without it.
     static func open(session: String) throws {
         guard let path, UUID(uuidString: session) != nil else { throw CocoaError(.fileNoSuchFile) }
-        let folder = Paths.home.appending(path: "claude-code").path
-        try TerminalWindow.run("""
+        let claude = TerminalWindow.quoted(path)
+        let setUp = """
             export PATH="$PATH":\(TerminalWindow.quoted((path as NSString).deletingLastPathComponent))
-            cd \(TerminalWindow.quoted(folder)) && clear
-            exec \(TerminalWindow.quoted(path)) --resume \(session) --fork-session
+            cd \(TerminalWindow.quoted(Paths.home.appending(path: "claude-code").path))
+            """
+        let hasApp = NSWorkspace.shared.urlForApplication(
+            withBundleIdentifier: "com.anthropic.claudefordesktop") != nil
+        if hasApp, runTool("/bin/zsh", ["-c", "\(setUp) && \(claude) --resume \(session) --desktop"]) != nil {
+            return
+        }
+        try TerminalWindow.run("""
+            \(setUp) && clear
+            exec \(claude) --resume \(session) --fork-session
             """, named: "Open in Claude Code")
     }
 

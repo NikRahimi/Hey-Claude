@@ -171,6 +171,19 @@ def test_real_conversation(talk):
 
 
 @real
+def test_real_new_conversation_after_opening_it(talk):
+    brain, server = talk()
+    brain.ask("Hi")
+    first = brain.process
+    brain.start_over()
+    while brain.process in (first, None):
+        time.sleep(0.05)
+    brain.ask("Hi again")
+    messages = json.dumps(server.requests[-1]["messages"])
+    assert "Hi again" in messages and "\\nHi\"" not in messages
+
+
+@real
 def test_real_signed_out_then_back(talk):
     brain, server = talk()
     brain.ask("signed out")

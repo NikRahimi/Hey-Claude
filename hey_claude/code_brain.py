@@ -188,6 +188,10 @@ class CodeBrain:
             self.server.shutdown()
             self.server.server_close()
 
+    def start_over(self) -> None:
+        """Begin a new conversation, because the user took over this one."""
+        threading.Thread(target=self._restart, daemon=True).start()
+
     def fallback(self, kind: str) -> None:
         self.say(random.choice(LINES[kind]))
 

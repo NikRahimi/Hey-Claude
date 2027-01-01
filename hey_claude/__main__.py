@@ -6,6 +6,7 @@ import random
 import sys
 import threading
 import time
+from collections.abc import Callable
 from functools import partial
 
 import anthropic
@@ -129,11 +130,14 @@ def hear(mic, transcribe, seconds: float) -> str:
     return transcript if command is None else command
 
 
-def follow_app(speaker: Speaker) -> None:
+def follow_app(speaker: Speaker, start_over: list[Callable[[], None]]) -> None:
     """Take orders from the app. When it goes away, so do we."""
     for line in sys.stdin:
         if line.strip() == "stop":
             speaker.stop()
+        elif line.strip() == "new":
+            for brain_starts_over in start_over:
+                brain_starts_over()
     speaker.stop()
     os._exit(0)
 
@@ -154,8 +158,11 @@ def main() -> None:
         events.for_app = True
 
     speaker = Speaker()
+    start_over: list[Callable[[], None]] = []  # filled in once there is a brain
     if args.app:
-        threading.Thread(target=follow_app, args=[speaker], daemon=True).start()
+        threading.Thread(
+            target=follow_app, args=[speaker, start_over], daemon=True
+        ).start()
     try:
         if args.listen_test:
             run_voice(speaker, None)
@@ -163,6 +170,7 @@ def main() -> None:
         if config.current().brain == "code":
             # Claude Code finds music with its own web search.
             brain = CodeBrain(MacTools(speaker.say, find_music=lambda query: {}), speaker.say)
+            start_over.append(brain.start_over)
             run_text(brain, speaker) if args.text else run_voice(speaker, brain)
             return
         # Without a key, the SDK looks for ANTHROPIC_API_KEY or `ant auth login`.
