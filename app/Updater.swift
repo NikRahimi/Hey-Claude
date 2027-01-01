@@ -44,19 +44,17 @@ final class Updater: ObservableObject {
     func install() {
         waiting?.cancel()
         let folder = Paths.home.appending(path: "updates")
-        let script = folder.appending(path: "Update Hey Claude.command")
         let failure = folder.appending(path: "failed")
         guard let updater = Bundle.main.path(forResource: "update", ofType: "sh") else { return }
         // Only set by the automated tests.
         let repo = ProcessInfo.processInfo.environment["HEY_CLAUDE_REPO"]
-            .map { "export HEY_CLAUDE_REPO=\(Self.quoted($0))\n" } ?? ""
+            .map { "export HEY_CLAUDE_REPO=\(TerminalWindow.quoted($0))\n" } ?? ""
         let commands = """
-            #!/bin/zsh
             \(repo)clear
             echo "Updating Hey Claude. It reopens by itself when it's done."
             echo
             pkill -f updates/source/setup.command  # an earlier update that got stuck
-            updater=\(Self.quoted(updater))
+            updater=\(TerminalWindow.quoted(updater))
             found="$(zsh "$updater" check)"
             case "$found" in
               available*) zsh "$updater" install && exit 0 ;;
@@ -65,19 +63,12 @@ final class Updater: ObservableObject {
             esac
             echo
             echo "The update didn't install, so nothing changed. The reason is above."
-            touch \(Self.quoted(failure.path))
+            touch \(TerminalWindow.quoted(failure.path))
             """
+        try? FileManager.default.removeItem(at: failure)
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try? FileManager.default.removeItem(at: failure)
-            try Data((commands + "\n").utf8).write(to: script)
-            try FileManager.default.setAttributes(
-                [.posixPermissions: 0o700], ofItemAtPath: script.path)
+            try TerminalWindow.run(commands, named: "Update Hey Claude")
         } catch {
-            set(.failed("Couldn't start the update: \(error.localizedDescription)"))
-            return
-        }
-        guard runTool("/usr/bin/open", ["-a", "Terminal", script.path]) != nil else {
             set(.failed("Couldn't open Terminal to run the update."))
             return
         }
@@ -91,10 +82,6 @@ final class Updater: ObservableObject {
                 }
             }
         }
-    }
-
-    private static func quoted(_ text: String) -> String {
-        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// Puts this Mac's read-only key on the clipboard and opens the page to add it.

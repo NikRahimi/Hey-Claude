@@ -4,7 +4,8 @@ import SwiftUI
 /// What the pill at the top right of the screen is showing.
 @MainActor
 final class PillState: ObservableObject {
-    enum Phase { case hidden, listening, thinking, speaking }
+    /// Resting is when it only stays because the mouse is on it.
+    enum Phase { case hidden, listening, thinking, speaking, resting }
 
     static let bars = 9
     @Published private(set) var phase = Phase.hidden
@@ -14,7 +15,13 @@ final class PillState: ObservableObject {
     var level: Double { levels.last ?? 0 }
     /// Changes when the text is replaced, rather than added to.
     @Published private(set) var turn = 0
-    private var full = ""  // all of this answer so far, including words not shown yet
+    /// All of this answer so far, including words not shown yet.
+    @Published private(set) var full = ""
+    @Published private(set) var question = ""
+    @Published private(set) var actions: [String] = []
+    @Published private(set) var isExpanded = false
+    @Published private(set) var isHovered = false
+    private var leaving: Task<Void, Never>?
     private var reveal: Task<Void, Never>?
 
     func show(_ phase: Phase, _ text: String? = nil) {
@@ -29,6 +36,31 @@ final class PillState: ObservableObject {
         }
     }
 
+    func ask(_ question: String) {
+        self.question = question
+        full = ""
+        actions = []
+        show(.thinking, question)
+    }
+
+    func did(_ action: String) {
+        withAnimation(.bouncy) { actions.append(action) }
+    }
+
+    func hover(_ inside: Bool) {
+        withAnimation(.bouncy(duration: 0.4, extraBounce: 0.25)) { isHovered = inside }
+        leaving?.cancel()
+        guard !inside, phase == .resting else { return }
+        leaving = Task {
+            try? await Task.sleep(for: .seconds(isExpanded ? 2 : 0.6))
+            if !Task.isCancelled { close() }
+        }
+    }
+
+    func expand() {
+        withAnimation(.bouncy(duration: 0.5, extraBounce: 0.12)) { isExpanded = true }
+    }
+
     /// Adds a sentence to the answer, word by word, at about the speed it's spoken.
     func speak(_ sentence: String, wordsPerMinute: Double = 0) {
         let words = sentence.split(whereSeparator: \.isWhitespace).map(String.init)
@@ -38,6 +70,10 @@ final class PillState: ObservableObject {
             text = full + " " + first  // catch up, if the voice was faster
             full += " " + words.joined(separator: " ")
         } else {
+            if phase != .thinking {  // not an answer, such as a timer
+                question = ""
+                actions = []
+            }
             show(.speaking, first)
             full = words.joined(separator: " ")
         }
@@ -55,8 +91,21 @@ final class PillState: ObservableObject {
     }
 
     func hide() {
+        guard phase != .hidden, phase != .resting else { return }
+        guard isHovered || isExpanded else { return close() }
+        show(.resting, full.isEmpty ? nil : full)  // someone is reading it
+        if !isHovered { hover(false) }
+    }
+
+    func close() {
+        leaving?.cancel()
+        reveal?.cancel()
         guard phase != .hidden else { return }
-        withAnimation(.snappy(duration: 0.35)) { phase = .hidden }
+        withAnimation(.snappy(duration: 0.35)) {
+            phase = .hidden
+            isExpanded = false
+            isHovered = false
+        }
     }
 
     func heard(_ level: Double) {
@@ -74,7 +123,8 @@ final class PillState: ObservableObject {
             heard(min(1, wave * 1.15 + .random(in: 0...0.12)))
             try? await Task.sleep(for: .milliseconds(60))
         }
-        show(.thinking, "What's the weather in Boston?")
+        ask("What's the weather in Boston?")
+        did("web search Boston weather")
         try? await Task.sleep(for: .seconds(1.8))
         speak("It's 38 degrees and clear in Boston.")
         try? await Task.sleep(for: .seconds(2.2))
@@ -109,7 +159,7 @@ struct LivingLogo: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion || phase == .hidden || phase == .listening)) {
+        TimelineView(.animation(paused: reduceMotion || phase == .hidden || phase == .listening || phase == .resting)) {
             let time = $0.date.timeIntervalSinceReferenceDate
             Logo()
                 .rotationEffect(.degrees(phase == .thinking ? (time * 150).truncatingRemainder(dividingBy: 360) : 0))
@@ -177,6 +227,7 @@ struct FlowingText: View {
 struct Pill: View {
     @ObservedObject var state: PillState
     let stop: () -> Void
+    let open: () -> Void
     @AppStorage("tint") private var tint = Tint.clear
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -184,12 +235,75 @@ struct Pill: View {
     private var shown: Bool { state.phase != .hidden }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            summary
+            if state.isExpanded { details }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
+        .frame(width: 350)
+        .frame(minHeight: 42)
+        .pane(radius: 21, color: accent)
+        .contentShape(.rect(cornerRadius: 21, style: .continuous))
+        .onTapGesture(perform: click)
+        .background(MouseWatcher { state.hover($0) })
+        .scaleEffect(state.isHovered && !reduceMotion ? 1.045 : 1, anchor: .topTrailing)
+        .scaleEffect(shown || reduceMotion ? 1 : 0.6, anchor: .topTrailing)
+        .offset(x: shown || reduceMotion ? 0 : 60, y: shown || reduceMotion ? 0 : -14)
+        .opacity(shown ? 1 : 0)
+        .environment(\.colorScheme, .dark)  // white on dark in both modes, like Siri
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: state.isExpanded ? "Open the conversation" : "Show more", click)
+    }
+
+    private func click() {
+        guard shown else { return }
+        if state.isExpanded {
+            state.close()
+            open()
+        } else {
+            state.expand()
+        }
+    }
+
+    /// What a click adds: the whole answer, and what Claude did for it.
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !state.full.isEmpty {
+                ViewThatFits(in: .vertical) {
+                    answer
+                    ScrollView { answer }.scrollIndicators(.never)
+                }
+                .frame(maxHeight: 230)
+            }
+            ForEach(Array(state.actions.enumerated()), id: \.offset) { _, action in
+                Label(action, systemImage: "checkmark.circle").font(.system(size: 12)).lineLimit(2)
+            }
+            Label("Click again to open the conversation", systemImage: "arrow.up.forward.app")
+                .font(.system(size: 12)).opacity(0.75)
+        }
+        .padding(.leading, 34)
+        .padding(.trailing, 10)
+        .padding(.bottom, 8)
+        .transition(.opacity.combined(with: .offset(y: -8)))
+    }
+
+    private var answer: some View {
+        Text(state.full).font(.system(size: 14)).lineSpacing(4)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var summary: some View {
         HStack(spacing: 12) {
             LivingLogo(phase: state.phase, level: state.level)
                 .foregroundStyle(Color.claudeOrange)
                 .frame(width: 22, height: 22)
-            FlowingText(text: state.text)
-                .id(state.turn)  // new words slide in as the old ones leave
+            FlowingText(text: headline)
+                .id(state.isExpanded ? -1 : state.turn)  // new words slide in as the old ones leave
                 .transition(reduceMotion ? .opacity : .asymmetric(
                     insertion: .offset(y: 16).combined(with: .opacity),
                     removal: .offset(y: -16).combined(with: .opacity)
@@ -201,23 +315,15 @@ struct Pill: View {
             }
             badge
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 6)
-        .padding(.vertical, 6)
-        .frame(width: 350)
-        .frame(minHeight: 42)
-        .pane(radius: 21, color: accent)
-        .scaleEffect(shown || reduceMotion ? 1 : 0.6, anchor: .topTrailing)
-        .offset(x: shown || reduceMotion ? 0 : 60, y: shown || reduceMotion ? 0 : -14)
-        .opacity(shown ? 1 : 0)
-        .environment(\.colorScheme, .dark)  // white on dark in both modes, like Siri
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-        .accessibilityElement(children: .combine)
+    }
+
+    /// Once it's open, the answer is below, so the top says what was asked.
+    private var headline: String {
+        state.isExpanded && !state.question.isEmpty ? state.question : state.text
     }
 
     private var badge: some View {
-        Button(action: stop) {
+        Button { state.phase == .resting ? state.close() : stop() } label: {
             ZStack {
                 Circle().fill(.white.opacity(0.35))
                     .scaleEffect(reduceMotion ? 1 : 1 + state.level * 0.45)
@@ -230,17 +336,45 @@ struct Pill: View {
             .frame(width: 30, height: 30)
         }
         .buttonStyle(Springy())
-        .disabled(state.phase != .speaking)
-        .accessibilityLabel(state.phase == .speaking ? "Stop talking" : "Listening")
+        .disabled(state.phase != .speaking && state.phase != .resting)
+        .accessibilityLabel(state.phase == .speaking ? "Stop talking" : state.phase == .resting ? "Close" : "Listening")
     }
 
     private var symbol: String {
         switch state.phase {
         case .thinking: "ellipsis"
         case .speaking: "stop.fill"
+        case .resting: "xmark"
         default: "mic"
         }
     }
+}
+
+/// Notices the mouse even though another app is in front.
+struct MouseWatcher: NSViewRepresentable {
+    let changed: (Bool) -> Void
+
+    final class Watcher: NSView {
+        var changed: ((Bool) -> Void)?
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(
+                rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                owner: self))
+        }
+        override func mouseEntered(with event: NSEvent) { changed?(true) }
+        override func mouseExited(with event: NSEvent) { changed?(false) }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }  // clicks go to the pill
+    }
+
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+    func updateNSView(_ view: Watcher, context: Context) { view.changed = changed }
+}
+
+/// Takes clicks without needing one first to bring the window forward.
+final class ClickableView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 /// Holds the pill in a see-through panel above other windows. It never takes the
@@ -249,9 +383,9 @@ struct Pill: View {
 final class PillPanel {
     private let panel: NSPanel
     private let state: PillState
-    private var watching: AnyCancellable?
+    private var watching: Set<AnyCancellable> = []
 
-    init(state: PillState, stop: @escaping () -> Void) {
+    init(state: PillState, stop: @escaping () -> Void, open: @escaping () -> Void) {
         self.state = state
         panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 150),
@@ -263,10 +397,21 @@ final class PillPanel {
         panel.hasShadow = false
         panel.appearance = NSAppearance(named: .darkAqua)
         panel.hidesOnDeactivate = false
-        panel.contentView = NSHostingView(rootView: Pill(state: state, stop: stop))
-        watching = state.$phase.removeDuplicates().sink { [weak self] phase in
+        panel.contentView = ClickableView(rootView: Pill(state: state, stop: stop, open: open))
+        state.$phase.removeDuplicates().sink { [weak self] phase in
             if phase == .hidden { self?.closeSoon() } else { self?.open() }
         }
+        .store(in: &watching)
+        // Only as tall as needed, to stay out of the way of what's underneath.
+        state.$isExpanded.removeDuplicates().sink { [weak self] in self?.resize(to: $0 ? 480 : 150) }
+            .store(in: &watching)
+    }
+
+    private func resize(to height: Double) {
+        var frame = panel.frame
+        frame.origin.y += frame.height - height
+        frame.size.height = height
+        panel.setFrame(frame, display: true)
     }
 
     private func open() {

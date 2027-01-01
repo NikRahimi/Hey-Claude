@@ -67,7 +67,9 @@ Open them from the menu bar icon.
 - "Hey Claude, remind me to call the dentist at three"
 - "Hey Claude, run my Good Night shortcut"
 
-A pill drops in at the top right when it hears its name, and moves with your voice.
+A pill drops in at the top right when it hears its name, and moves with your voice. It stays
+while your mouse is on it. Click it to see the whole answer and what Claude did, and click
+again to carry on in Claude Code, in Terminal. With an API key, that opens **Activity** instead.
 
 You can also say just "Hey Claude", wait for the sound, then talk. After an answer
 you have 6 seconds to follow up without repeating the name.
@@ -103,7 +105,9 @@ own voices, which other apps can't use.
 - With Claude Code, your requests go through the program Anthropic ships, unchanged, with the
   account you signed in to there, and count toward that account's limits. Hey Claude never
   sees the sign-in. It gives Claude Code web search and the tools below, and nothing else: no
-  files and no commands. With web search off, it can't look up particular music.
+  files and no commands. Claude Code keeps these conversations on your Mac, like any other,
+  so that you can open them. Once opened in Terminal, it's the normal Claude Code, which can
+  work with files and run commands if you let it. With web search off, it can't look up particular music.
   Anthropic's [terms](https://code.claude.com/docs/en/legal-and-compliance) apply to your use.
 - If you choose an ElevenLabs voice, the text of Claude's replies goes to ElevenLabs and
   uses your credits there. With a Mac voice it stays on your Mac.

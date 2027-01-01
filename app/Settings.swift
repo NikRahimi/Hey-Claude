@@ -76,6 +76,24 @@ func runTool(_ path: String, _ arguments: [String], input: String? = nil) -> Str
     return process.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
 }
 
+/// Runs commands in a Terminal window, where the user can follow them.
+enum TerminalWindow {
+    static func run(_ commands: String, named name: String) throws {
+        let folder = Paths.home.appending(path: "updates")
+        let script = folder.appending(path: "\(name).command")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("#!/bin/zsh\n\(commands)\n".utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        guard runTool("/usr/bin/open", ["-a", "Terminal", script.path]) != nil else {
+            throw CocoaError(.executableLoad)
+        }
+    }
+
+    static func quoted(_ text: String) -> String {
+        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+}
+
 /// A key kept in the Keychain. It goes through Apple's `security` tool, which the
 /// Python side also uses, so that macOS doesn't ask about each app.
 struct APIKey: Sendable {
@@ -122,6 +140,17 @@ enum ClaudeCode {
                 "\(home)/.claude/local", "\(home)/.npm-global/bin"]
             .map { $0 + "/claude" }
             .first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    /// Opens a voice conversation in Terminal. It's a copy, so that the two don't mix.
+    static func open(session: String) throws {
+        guard let path, UUID(uuidString: session) != nil else { throw CocoaError(.fileNoSuchFile) }
+        let folder = Paths.home.appending(path: "claude-code").path
+        try TerminalWindow.run("""
+            export PATH="$PATH":\(TerminalWindow.quoted((path as NSString).deletingLastPathComponent))
+            cd \(TerminalWindow.quoted(folder)) && clear
+            exec \(TerminalWindow.quoted(path)) --resume \(session) --fork-session
+            """, named: "Open in Claude Code")
     }
 
     static func state() -> State {

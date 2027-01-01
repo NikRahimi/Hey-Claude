@@ -225,7 +225,7 @@ class CodeBrain:
         return [
             claude, "-p",
             "--input-format", "stream-json", "--output-format", "stream-json",
-            "--verbose", "--include-partial-messages", "--no-session-persistence",
+            "--verbose", "--include-partial-messages",
             "--system-prompt-file", str(FOLDER / "prompt.txt"),
             "--mcp-config", str(FOLDER / "tools.json"), "--strict-mcp-config",
             # Nothing but web search and our tools, and never a question about them.
@@ -324,6 +324,8 @@ class CodeBrain:
             elif kind == "user":
                 self._note_music(json.dumps(event["message"]["content"]))
             elif kind == "result":
+                # Claude Code saves the conversation, so the app can open it there.
+                emit("session", event.get("session_id", ""))
                 return self._finish(event, problem, spoken)
 
     def _finish(self, result: dict, problem: str, spoken: str) -> bool:

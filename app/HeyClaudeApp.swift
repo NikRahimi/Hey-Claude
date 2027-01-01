@@ -54,7 +54,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // Stay in the menu bar when macOS opened us at login.
         let event = NSAppleEventManager.shared().currentAppleEvent
         let reason = event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue
-        pill = PillPanel(state: engine.pill) { [engine] in engine.stopTalking() }
+        pill = PillPanel(state: engine.pill, stop: { [engine] in engine.stopTalking() }) { [weak self] in
+            guard let self, !engine.openSession() else { return }
+            UserDefaults.standard.set(Page.activity.rawValue, forKey: "page")
+            showSettings()
+        }
         engine.start()
         updater.checkRegularly()
         // Used by the automated screenshots: open with `--args -demo YES`.

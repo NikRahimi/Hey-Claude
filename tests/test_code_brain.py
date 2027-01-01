@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -150,7 +151,16 @@ def test_real_conversation(talk):
     assert brain.tools.ran == [("set_volume", {"percent": 30})]
     assert ("action", "set volume 30") in brain.events
 
-    body = server.requests[-1]
+    # The app opens the same conversation in Terminal, as a copy.
+    session = [text for kind, text in brain.events if kind == "session"][-1]
+    count = len(server.requests)
+    subprocess.run(
+        [CLAUDE, "-p", "--resume", session, "--fork-session", "Carry on"],
+        cwd=code_brain.FOLDER, check=True, capture_output=True, timeout=60,
+    )  # fmt: skip
+    assert "Turn the volume down" in json.dumps(server.requests[count]["messages"])
+
+    body = server.requests[count - 1]
     assert "Hi" in json.dumps(body["messages"])  # it remembers
     system = json.dumps(body["system"])
     assert "voice assistant running on the user's Mac" in system and "Sam" in system

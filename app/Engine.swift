@@ -68,6 +68,8 @@ final class Engine: ObservableObject {
     }
 
     let pill = PillState()
+    /// The latest conversation in Claude Code, if that's what is in use.
+    private var session = UserDefaults.standard.string(forKey: "demoSession")
     private var process: Process?
     private var input: Pipe?
     private var pending = Data()
@@ -102,7 +104,7 @@ final class Engine: ObservableObject {
         process = nil
         input = nil
         running?.terminate()
-        pill.hide()
+        pill.close()
         status = .paused
     }
 
@@ -114,6 +116,18 @@ final class Engine: ObservableObject {
     /// Cuts Claude off in the middle of an answer.
     func stopTalking() {
         try? input?.fileHandleForWriting.write(contentsOf: Data("stop\n".utf8))
+    }
+
+    /// Opens the conversation in Claude Code. False if there isn't one to open.
+    func openSession() -> Bool {
+        guard let session else { return false }
+        do {
+            try ClaudeCode.open(session: session)
+            return true
+        } catch {
+            add("problem", "Couldn't open the conversation in Claude Code.")
+            return false
+        }
     }
 
     func saveKey(_ key: String) -> Bool {
@@ -152,6 +166,7 @@ final class Engine: ObservableObject {
         }
         pending = Data()
         downloaded = nil
+        session = nil
         do {
             try process.run()
             self.process = process
@@ -198,6 +213,7 @@ final class Engine: ObservableObject {
         case ("status", "thinking"):
             status = .thinking
             pill.show(.thinking)
+        case ("session", _): session = text.isEmpty ? nil : text
         case ("download", _): downloaded = text
         case ("follow_up", _):
             status = .hearing
@@ -209,7 +225,9 @@ final class Engine: ObservableObject {
                 status = .speaking
                 pill.speak(text, wordsPerMinute: settings.rate)
             } else if kind == "you" {
-                pill.show(.thinking, text)
+                pill.ask(text)
+            } else if kind == "action" {
+                pill.did(text)
             }
             add(kind, text)
         }
