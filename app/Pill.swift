@@ -498,7 +498,7 @@ struct Pill: View {
     }
 
     private var badge: some View {
-        Button(action: stop) label: {
+        Button(action: stop) {
             ZStack {
                 Circle().fill(accent.opacity(0.35))
                     .scaleEffect(reduceMotion ? 1 : 1 + state.level * 0.45)
