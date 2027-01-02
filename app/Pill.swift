@@ -23,11 +23,14 @@ final class PillState: ObservableObject {
     @Published private(set) var isHovered = false
     /// True while there is unsent text, so that it isn't thrown away.
     var isTyping = false
+    /// Closed by the user, so the rest of this conversation stays out of sight.
+    var isDismissed = false
     var size = CGSize.zero  // of the pill itself
     private var leaving: Task<Void, Never>?
     private var reveal: Task<Void, Never>?
 
     func show(_ phase: Phase, _ text: String? = nil) {
+        guard !isDismissed else { return }
         if text != nil { reveal?.cancel() }
         withAnimation(.bouncy(duration: 0.5, extraBounce: 0.12)) {
             self.phase = phase
@@ -73,7 +76,7 @@ final class PillState: ObservableObject {
     /// Adds a sentence to the answer, word by word, at about the speed it's spoken.
     func speak(_ sentence: String, wordsPerMinute: Double = 0) {
         let words = sentence.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard let first = words.first else { return }
+        guard !isDismissed, let first = words.first else { return }
         reveal?.cancel()
         if phase == .speaking {
             text = full + " " + first  // catch up, if the voice was faster
@@ -104,6 +107,12 @@ final class PillState: ObservableObject {
         guard isHovered || isExpanded else { return close() }
         show(.resting, full.isEmpty ? nil : full)  // someone is reading it
         if !isHovered { leaveSoon() }
+    }
+
+    /// Closes it for good, even in the middle of something.
+    func dismiss() {
+        isDismissed = phase != .resting
+        close()
     }
 
     func close() {
@@ -308,6 +317,7 @@ struct FlowingText: View {
 struct Pill: View {
     @ObservedObject var state: PillState
     let stop: () -> Void
+    let end: () -> Void
     let send: (String) -> Bool
     let open: () -> Void
     @State private var answerHeight = 0.0
@@ -346,6 +356,9 @@ struct Pill: View {
             RoundedRectangle(cornerRadius: 21, style: .continuous)
                 .fill(.white.opacity(state.isHovered ? 0.1 : 0)).allowsHitTesting(false)
         }
+        .overlay(alignment: .topLeading) {
+            if state.isHovered || state.isExpanded { closeButton }
+        }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { state.size = $0 }
         .tint(accent)
         .scaleEffect(state.isHovered && !state.isExpanded && !reduceMotion ? 1.045 : 1,
@@ -356,6 +369,7 @@ struct Pill: View {
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .accessibilityElement(children: .contain)
+        .accessibilityAction(named: "Close", dismiss)
         .onExitCommand { state.expand(false) }
         .onChange(of: draft) { _, text in
             state.isTyping = !text.isEmpty
@@ -431,6 +445,26 @@ struct Pill: View {
         }
     }
 
+    /// Sits on the corner, like the one on a Mac notification.
+    private var closeButton: some View {
+        Button(action: dismiss) {
+            Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                .frame(width: 22, height: 22)
+                .pane(radius: 11, .alone)
+                .contentShape(.circle)
+        }
+        .buttonStyle(Springy())
+        .offset(x: -7, y: -7)
+        .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
+        .help("Close")
+        .accessibilityLabel("Close")
+    }
+
+    private func dismiss() {
+        state.dismiss()
+        end()
+    }
+
     private func submit() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty, send(text) { draft = "" }
@@ -454,7 +488,7 @@ struct Pill: View {
                 VoiceBars(levels: state.levels)
                     .transition(.scale(scale: 0.4).combined(with: .opacity))
             }
-            badge
+            badge.opacity(state.phase == .resting ? 0 : 1)  // the corner has the X by then
         }
     }
 
@@ -464,7 +498,7 @@ struct Pill: View {
     }
 
     private var badge: some View {
-        Button { state.phase == .resting ? state.close() : stop() } label: {
+        Button(action: stop) label: {
             ZStack {
                 Circle().fill(accent.opacity(0.35))
                     .scaleEffect(reduceMotion ? 1 : 1 + state.level * 0.45)
@@ -477,16 +511,15 @@ struct Pill: View {
             .frame(width: 30, height: 30)
         }
         .buttonStyle(Springy())
-        .disabled(state.phase != .speaking && state.phase != .resting)
-        .accessibilityLabel(state.phase == .speaking ? "Stop talking"
-            : state.phase == .resting ? "Close" : "Listening")
+        .disabled(state.phase != .speaking)
+        .accessibilityHidden(state.phase == .resting)
+        .accessibilityLabel(state.phase == .speaking ? "Stop talking" : "Listening")
     }
 
     private var symbol: String {
         switch state.phase {
         case .thinking: "ellipsis"
         case .speaking: "stop.fill"
-        case .resting: "xmark"
         default: "mic"
         }
     }
@@ -512,7 +545,8 @@ final class PillPanel {
     private var watching: Set<AnyCancellable> = []
     private var mouse: Timer?
 
-    init(state: PillState, stop: @escaping () -> Void, send: @escaping (String) -> Bool,
+    init(state: PillState, stop: @escaping () -> Void, end: @escaping () -> Void,
+         send: @escaping (String) -> Bool,
          open: @escaping () -> Void) {
         self.state = state
         panel = PillWindow(
@@ -524,7 +558,8 @@ final class PillPanel {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
-        panel.contentView = ClickableView(rootView: Pill(state: state, stop: stop, send: send, open: open))
+        panel.contentView = ClickableView(rootView: Pill(state: state, stop: stop, end: end,
+                                                      send: send, open: open))
         state.$phase.removeDuplicates().sink { [weak self] phase in
             if phase == .hidden { self?.closeSoon() } else { self?.open() }
         }
@@ -568,8 +603,13 @@ final class PillPanel {
 
     private func checkMouse() {
         let frame = panel.frame, size = state.size
-        let pill = NSRect(x: frame.maxX - 14 - size.width, y: frame.maxY - 14 - size.height,
+        var pill = NSRect(x: frame.maxX - 14 - size.width, y: frame.maxY - 14 - size.height,
                           width: size.width, height: size.height)
+        if state.isHovered {  // it's bigger then, and has an X sticking out
+            pill.origin.x -= 26
+            pill.size.width += 26
+            pill.size.height += 10
+        }
         state.hover(state.phase != .hidden && pill.contains(NSEvent.mouseLocation))
     }
 

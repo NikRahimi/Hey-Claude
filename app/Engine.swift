@@ -105,6 +105,7 @@ final class Engine: ObservableObject {
         input = nil
         running?.terminate()
         pill.close()
+        pill.isDismissed = false
         status = .paused
     }
 
@@ -116,6 +117,11 @@ final class Engine: ObservableObject {
     /// Cuts Claude off in the middle of an answer.
     func stopTalking() {
         try? input?.fileHandleForWriting.write(contentsOf: Data("stop\n".utf8))
+    }
+
+    /// Ends the conversation: stops listening, or drops the rest of the answer.
+    func endConversation() {
+        try? input?.fileHandleForWriting.write(contentsOf: Data("close\n".utf8))
     }
 
     /// Sends something typed in the pill. False if the assistant isn't running.
@@ -189,6 +195,7 @@ final class Engine: ObservableObject {
         guard ended === process else { return }  // we stopped it ourselves
         process = nil
         input = nil
+        pill.isDismissed = false
         pill.hide()
         let log = (try? String(contentsOf: Paths.log, encoding: .utf8)) ?? ""
         let reason = log.split(separator: "\n").last.map(String.init)
@@ -214,6 +221,7 @@ final class Engine: ObservableObject {
         case ("status", "loading"): status = .loading
         case ("status", "listening"):
             status = .listening
+            pill.isDismissed = false
             pill.hide()
         case ("status", "hearing"):
             status = .hearing

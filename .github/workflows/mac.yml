@@ -147,7 +147,10 @@ jobs:
           defaults write local.hey-claude tint blue; sleep 2; screencapture -x "$shots/pill-blue.png"; defaults write local.hey-claude tint clear
           "$RUNNER_TEMP/mouse" open; sleep 8; screencapture -x "$shots/pill-session.png"
           [ -f "$HOME/Library/Application Support/Hey Claude/updates/Open in Claude Code.command" ] && echo "ok the pill opens the conversation" >> "$RUNNER_TEMP/log.txt" || echo "BAD the pill did not open the conversation" >> "$RUNNER_TEMP/log.txt"
-          pkill -x Terminal; "$RUNNER_TEMP/mouse" 300 500
+          pkill -x Terminal; pkill -x HeyClaude; "$RUNNER_TEMP/mouse" 300 500; sleep 1
+          # The X on its corner closes it mid-answer, and the rest of the answer doesn't bring it back.
+          open "$app" --args -demo YES; sleep 7; "$RUNNER_TEMP/mouse" $at; sleep 1; screencapture -x "$shots/pill-x.png"
+          "$RUNNER_TEMP/mouse" $((width - 376)) 49 click; sleep 1; "$RUNNER_TEMP/mouse" 300 500; sleep 4; screencapture -x "$shots/pill-closed.png"
           # Started from inside the app, as the first Update button did, setup must still close it.
           pkill -x HeyClaude; sleep 1; open "$app"; sleep 4; before=$(pgrep -x HeyClaude)
           echo "pretend" > "$HOME/Library/Application Support/Hey Claude/version"; sleep 14; after=$(pgrep -x HeyClaude)

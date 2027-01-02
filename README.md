@@ -68,7 +68,8 @@ Open them from the menu bar icon.
 - "Hey Claude, run my Good Night shortcut"
 
 A pill drops in at the top right when it hears its name, and moves with your voice. It stays
-while your mouse is on it. **Show more** opens it up, to read the whole answer and type to
+while your mouse is on it. The X on its corner closes
+it and ends the conversation. **Show more** opens it up, to read the whole answer and type to
 Claude. **Open in Claude** there carries on with that conversation in the Claude app, or in
 Terminal if you don't have it. With an API key, it opens **Activity** instead.
 

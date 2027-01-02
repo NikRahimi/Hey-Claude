@@ -48,7 +48,10 @@ def run_voice(
     emit("status", "loading")
     transcribe = Transcriber()
 
-    with Microphone(lambda: speaker.busy, lambda: not typed.empty()) as mic:
+    def interrupted() -> bool:
+        return speaker.closed.is_set() or not typed.empty()
+
+    with Microphone(lambda: speaker.busy, interrupted) as mic:
         emit("status", "listening")
         started, warned = time.monotonic(), False
         spotted = False
@@ -65,8 +68,9 @@ def run_voice(
 
         while True:
             speaker.idle = True
-            if spotted:
+            if spotted or speaker.closed.is_set():
                 spotted = False
+                speaker.closed.clear()
                 emit("status", "listening")
             audio = mic.listen(5, spot if brain else None, emit_level if brain else None)
             settings = config.current()
@@ -90,6 +94,8 @@ def run_voice(
             if not command:
                 transcript = transcribe(audio)
                 command = extract_command(transcript, settings.wake)
+                if speaker.closed.is_set():
+                    continue  # closed while they were still talking
             if brain is None:
                 emit("heard", f"{'WAKE ' if command is not None else ''}{transcript}")
                 continue
@@ -102,7 +108,7 @@ def run_voice(
                 mic.flush()
                 emit("status", "hearing")
                 command = hear(mic, transcribe, 8, typed)
-            while command:
+            while command and not speaker.closed.is_set():
                 emit("you", command)
                 emit("status", "thinking")
                 speaker.stopped = False
@@ -113,6 +119,8 @@ def run_voice(
                     took = speaker.first_words - asked
                     print(f"Claude began after {took:.1f} s", file=sys.stderr, flush=True)
                 speaker.wait()
+                if speaker.closed.is_set():
+                    break
                 follow_up = config.current().follow_up
                 if not follow_up:
                     command = take(typed)
@@ -148,6 +156,11 @@ def follow_app(
     """Take orders from the app. When it goes away, so do we."""
     for line in sys.stdin:
         if line.strip() == "stop":
+            speaker.stop()
+        elif line.strip() == "close":
+            while take(typed):
+                pass
+            speaker.closed.set()
             speaker.stop()
         elif line.startswith("ask ") and line[4:].strip():
             typed.put(line[4:].strip())

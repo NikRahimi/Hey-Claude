@@ -51,6 +51,7 @@ class Speaker:
         self.before = ""  # the sentence before, if it's part of the same answer
         self.stopped = False  # True drops speech until the next request
         self.first_words: float | None = None  # when this answer began
+        self.closed = threading.Event()  # the pill was closed: end the conversation
         self.idle = False  # True when no conversation is going on
         threading.Thread(target=self._run, daemon=True).start()
 

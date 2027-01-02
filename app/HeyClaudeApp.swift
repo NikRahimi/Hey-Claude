@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let event = NSAppleEventManager.shared().currentAppleEvent
         let reason = event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue
         pill = PillPanel(state: engine.pill, stop: { [engine] in engine.stopTalking() },
+                         end: { [engine] in engine.endConversation() },
                          send: { [engine] in engine.ask($0) }) { [weak self] in
             guard let self, !engine.openSession() else { return }
             UserDefaults.standard.set(Page.activity.rawValue, forKey: "page")
