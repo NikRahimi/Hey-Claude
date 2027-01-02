@@ -1,0 +1,191 @@
+##### shots/log.txt
+Installing the assistant (a minute or two)...
+Building the app...
+/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.EKzOm0gROP/Hey Claude.app: replacing existing signature
+
+Done. Hey Claude is in the Applications folder inside your home folder.
+You can delete this download.
+wallpaper: /System/Library/Desktop Pictures/Sonoma.heic
+ok accent saved
+Opened the Bluetooth page
+Opened the Displays page
+Opened Maps
+reduced motion: false
+ok typing in the pill
+ok the pill opens the conversation
+ok restarts when replaced
+ok setup closes the app that started it
+ok the Update button works
+9758 HeyClaude
+##### log-3.13/log.txt
+Installing the assistant (a minute or two)...
+Building the app...
+/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.J3Fzmh3cRi/Hey Claude.app: replacing existing signature
+
+Done. Hey Claude is in the Applications folder inside your home folder.
+You can delete this download.
+2.1.358 (Claude Code)
+........................................................................ [ 93%]
+.....                                                                    [100%]
+77 passed in 56.20s
+== Scripts for other apps compile
+ok volume
+ok reminder
+ok quit
+ok dark
+ok louder
+ok mute
+ok music
+Volume is 30%
+There are no shortcuts
+Volume is 15%
+Mute is off | Now drawing from 'AC Power'
+It wasn't open
+ok all settings pages exist
+== Key goes into the Keychain and back
+ok
+password has been deleted.
+== ElevenLabs speech plays, and the Mac voice takes over
+claude: One.
+afplay True 2.1 s
+claude: Two.
+afplay True 2.0 s
+problem: Using the Mac voice for now: ElevenLabs is out of credits.
+claude: Three.
+say True 2.3 s
+ok
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+{"kind": "download", "text": "2"}
+{"kind": "download", "text": "44"}
+{"kind": "download", "text": "99"}
+[2027-01-02 07:33:02.225] [ctranslate2] [thread 10298] [warning] Tip: experimental MPS backend is available and often 2x+ faster than CPU on Apple Silicon (varies by workload and hardware). Try device="mps".
+== The app's background process starts, and stops when the app goes away
+{"kind": "status", "text": "loading"}
+{"kind": "status", "text": "listening"}
+{"kind": "problem", "text": "The microphone is silent. Check System Settings > Privacy & Security > Microphone."}
+[2027-01-02 07:33:04.059] [ctranslate2] [thread 10447] [warning] Tip: experimental MPS backend is available and often 2x+ faster than CPU on Apple Silicon (varies by workload and hardware). Try device="mps".
+ok
+== The same through Claude Code
+{"kind": "status", "text": "loading"}
+{"kind": "status", "text": "listening"}
+{"kind": "problem", "text": "The microphone is silent. Check System Settings > Privacy & Security > Microphone."}
+{"kind": "you", "text": "hi there"}
+{"kind": "status", "text": "thinking"}
+{"kind": "session", "text": "3e69736d-0cb3-464c-88fb-d810e2ec1e04"}
+{"kind": "claude", "text": "Claude Code isn't signed in. Open Terminal, type claude, and sign in there."}
+[2027-01-02 07:33:17.167] [ctranslate2] [thread 11210] [warning] Tip: experimental MPS backend is available and often 2x+ faster than CPU on Apple Silicon (varies by workload and hardware). Try device="mps".
+Claude began after 0.2 s
+ok typed request
+ok
+== Updating
+ok nothing new
+ok found it
+
+Done. Hey Claude is in the Applications folder inside your home folder.
+You can delete this download.
+ok installed
+ok reopened
+from GitHub, no key: current
+ok made a key
+== Spoken wake phrases
+[2027-01-02 07:33:49.516] [ctranslate2] [thread 13676] [warning] Tip: experimental MPS backend is available and often 2x+ faster than CPU on Apple Silicon (varies by workload and hardware). Try device="mps".
+ok  hey_claude ["Hey Claude, what's the weather in Boston?"]
+ok  claude ["Hey Claude, what's the weather in Boston?"]
+ok  hey_claude ['Claude, Open Safari.']
+ok  claude ['Claude, Open Safari.']
+ok  hey_claude ['Claude, set a timer for 9 minutes.']
+ok  claude ['Claude, set a timer for 9 minutes.']
+ok  hey_claude ['I put the files in the cloud yesterday.']
+ok  claude ['I put the files in the cloud yesterday.']
+ok  hey_claude ['Hey Siri, what time is it?']
+ok  claude ['Hey Siri, what time is it?']
+ok  hiss ''
+ok  rumble ''
+ok  silence ''
+noise filter: True python 3.13.17
+##### log-3.15/log.txt
+Installing the assistant (a minute or two)...
+Building the app...
+/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.HF2MkNMBwR/Hey Claude.app: replacing existing signature
+
+Done. Hey Claude is in the Applications folder inside your home folder.
+You can delete this download.
+2.1.358 (Claude Code)
+........................................................................ [ 93%]
+.....                                                                    [100%]
+77 passed in 60.27s (0:01:00)
+== Scripts for other apps compile
+ok volume
+ok reminder
+ok quit
+ok dark
+ok louder
+ok mute
+ok music
+Volume is 30%
+There are no shortcuts
+Volume is 15%
+Mute is off | Now drawing from 'AC Power'
+It wasn't open
+ok all settings pages exist
+== Key goes into the Keychain and back
+ok
+password has been deleted.
+== ElevenLabs speech plays, and the Mac voice takes over
+claude: One.
+afplay True 2.2 s
+claude: Two.
+afplay True 2.2 s
+problem: Using the Mac voice for now: ElevenLabs is out of credits.
+claude: Three.
+say True 3.6 s
+ok
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+{"kind": "download", "text": "9"}
+{"kind": "download", "text": "99"}
+[2027-01-02 07:33:27.139] [ctranslate2] [thread 10936] [warning] Tip: experimental MPS backend is available and often 2x+ faster than CPU on Apple Silicon (varies by workload and hardware). Try device="mps".
+== The app's background process starts, and stops when the app goes away
+{"kind": "status", "text": "loading"}
+{"kind": "status", "text": "listening"}
+{"kind": "problem", "text": "The microphone is silent. Check System Settings > Privacy & Security > Microphone."}
+[2027-01-02 07:33:30.622] [ctranslate2] [thread 11024] [warning] Tip: experimental MPS backend is available and often 2x+ faster than CPU on Apple Silicon (varies by workload and hardware). Try device="mps".
+ok
+== The same through Claude Code
+{"kind": "status", "text": "loading"}
+{"kind": "status", "text": "listening"}
+{"kind": "problem", "text": "The microphone is silent. Check System Settings > Privacy & Security > Microphone."}
+{"kind": "you", "text": "hi there"}
+{"kind": "status", "text": "thinking"}
+{"kind": "session", "text": "15c1f3b3-2a73-4a11-9f90-41e5a39c02a5"}
+{"kind": "claude", "text": "Claude Code isn't signed in. Open Terminal, type claude, and sign in there."}
+[2027-01-02 07:33:43.292] [ctranslate2] [thread 11877] [warning] Tip: experimental MPS backend is available and often 2x+ faster than CPU on Apple Silicon (varies by workload and hardware). Try device="mps".
+Claude began after 0.3 s
+ok typed request
+ok
+== Updating
+ok nothing new
+ok found it
+
+Done. Hey Claude is in the Applications folder inside your home folder.
+You can delete this download.
+ok installed
+ok reopened
+from GitHub, no key: current
+ok made a key
+== Spoken wake phrases
+[2027-01-02 07:34:20.694] [ctranslate2] [thread 15076] [warning] Tip: experimental MPS backend is available and often 2x+ faster than CPU on Apple Silicon (varies by workload and hardware). Try device="mps".
+ok  hey_claude ["Hey Claude, what's the weather in Boston?"]
+ok  claude ["Hey Claude, what's the weather in Boston?"]
+ok  hey_claude ['Claude, Open Safari.']
+ok  claude ['Claude, Open Safari.']
+ok  hey_claude ['Claude, set a timer for 9 minutes.']
+ok  claude ['Claude, set a timer for 9 minutes.']
+ok  hey_claude ['I put the files in the cloud yesterday.']
+ok  claude ['I put the files in the cloud yesterday.']
+ok  hey_claude ['Hey Siri, what time is it?']
+ok  claude ['Hey Siri, what time is it?']
+ok  hiss ''
+ok  rumble ''
+ok  silence ''
+noise filter: False python 3.15.3
+tests: success, screenshots: success
